@@ -400,8 +400,11 @@ pub fn launch_inplace_update(
     use std::os::windows::process::CommandExt;
     use std::process::{Command, Stdio};
 
+    // NOTE: Do NOT combine DETACHED_PROCESS (0x00000008) with CREATE_NO_WINDOW for powershell.exe;
+    // Windows PowerShell 5.1 silently exits before running -EncodedCommand when detached from console host.
+    // CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP hides the window cleanly and survives parent exit.
     const CREATE_NO_WINDOW: u32 = 0x08000000;
-    const DETACHED_PROCESS: u32 = 0x00000008;
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x00000200;
 
     let current_pid = std::process::id();
     let current_exe = std::env::current_exe()
@@ -436,24 +439,24 @@ function Write-Log($msg) {{
   }} catch {{}}
 }}
 
-Write-Log "peepDPI yerinde guncelleme baslatildi (oldPid=$oldPid)"
+Write-Log "peepDPI yerinde guncelleme baslatildi (oldPid=$oldPid, isAdmin=$isAdmin)"
 
 for ($i = 0; $i -lt 100; $i++) {{
   if (-not (Get-Process -Id $oldPid -ErrorAction SilentlyContinue)) {{ break }}
   Start-Sleep -Milliseconds 150
 }}
-Start-Sleep -Milliseconds 350
+Start-Sleep -Milliseconds 500
 
 $exitCode = -1
 for ($attempt = 1; $attempt -le 2; $attempt++) {{
   Write-Log "NSIS sessiz yerinde kurulum denemesi #$attempt (/S /UPDATE)"
   try {{
     if ($isAdmin) {{
-      $p = Start-Process -FilePath $installer -ArgumentList '/S', '/UPDATE' -Wait -PassThru -WindowStyle Hidden
+      $p = Start-Process -FilePath $installer -ArgumentList '/S', '/UPDATE' -Wait -PassThru -WindowStyle Hidden -ErrorAction Stop
     }} else {{
-      $p = Start-Process -FilePath $installer -ArgumentList '/S', '/UPDATE' -Verb RunAs -Wait -PassThru
+      $p = Start-Process -FilePath $installer -ArgumentList '/S', '/UPDATE' -Verb RunAs -Wait -PassThru -ErrorAction Stop
     }}
-    $exitCode = $p.ExitCode
+    if ($null -ne $p) {{ $exitCode = [int]$p.ExitCode }}
   }} catch {{
     Write-Log "Kurulum baslatma hatasi: $($_.Exception.Message)"
     $exitCode = -1
@@ -466,9 +469,11 @@ for ($attempt = 1; $attempt -le 2; $attempt++) {{
 if ($exitCode -ne 0) {{
   Write-Log "Sessiz guncelleme basarisiz ($exitCode), pasif kurulum (/P /UPDATE) aciliyor"
   try {{
-    $p2 = Start-Process -FilePath $installer -ArgumentList '/P', '/UPDATE' -Wait -PassThru
-    $exitCode = $p2.ExitCode
-  }} catch {{}}
+    $p2 = Start-Process -FilePath $installer -ArgumentList '/P', '/UPDATE' -Wait -PassThru -ErrorAction Stop
+    if ($null -ne $p2) {{ $exitCode = [int]$p2.ExitCode }}
+  }} catch {{
+    Write-Log "Pasif kurulum hatasi: $($_.Exception.Message)"
+  }}
 }}
 
 $targetExe = $null
@@ -494,8 +499,13 @@ if (-not $targetExe -and $fallbackExe -and (Test-Path -LiteralPath $fallbackExe)
 }}
 
 if ($targetExe) {{
+  $workDir = Split-Path -Parent $targetExe
   Write-Log "Uygulama yeniden baslatiliyor: $targetExe ($($launchArgs -join ' '))"
-  Start-Process -FilePath $targetExe -ArgumentList $launchArgs
+  try {{
+    Start-Process -FilePath $targetExe -ArgumentList $launchArgs -WorkingDirectory $workDir -ErrorAction Stop
+  }} catch {{
+    Write-Log "Yeniden baslatma hatasi: $($_.Exception.Message)"
+  }}
 }} else {{
   Write-Log "HATA: Yeniden baslatilacak peepdpi.exe bulunamadi."
 }}
@@ -514,8 +524,19 @@ if ($exitCode -eq 0) {{
     );
 
     let encoded = encode_powershell_utf16le_base64(&script);
+    let ps_exe = std::env::var("SystemRoot")
+        .map(|root| {
+            PathBuf::from(root)
+                .join("System32")
+                .join("WindowsPowerShell")
+                .join("v1.0")
+                .join("powershell.exe")
+        })
+        .ok()
+        .filter(|p| p.is_file())
+        .unwrap_or_else(|| PathBuf::from("powershell.exe"));
 
-    Command::new("powershell.exe")
+    Command::new(ps_exe)
         .args([
             "-NoProfile",
             "-NonInteractive",
@@ -527,7 +548,7 @@ if ($exitCode -eq 0) {{
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS)
+        .creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP)
         .spawn()
         .map_err(|e| format!("Yerinde güncelleme yardımcısı başlatılamadı: {e}"))?;
 
@@ -608,5 +629,48 @@ mod tests {
         assert_eq!(encode_powershell_utf16le_base64("a"), "YQA=");
         // "abc" in UTF-16LE is [0x61,0,0x62,0,0x63,0] -> "YQBiAGMA"
         assert_eq!(encode_powershell_utf16le_base64("abc"), "YQBiAGMA");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn test_hidden_powershell_encoded_command_executes() {
+        use std::os::windows::process::CommandExt;
+        use std::process::{Command, Stdio};
+
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x00000200;
+
+        let marker = std::env::temp_dir().join(format!(
+            "peepdpi-ps-test-{}.txt",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&marker);
+
+        let script = format!(
+            "Set-Content -LiteralPath {} -Value 'UPDATER_OK' -Encoding UTF8",
+            ps_single_quote(&marker.to_string_lossy())
+        );
+        let encoded = encode_powershell_utf16le_base64(&script);
+
+        let status = Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-EncodedCommand",
+                &encoded,
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP)
+            .status()
+            .expect("spawn powershell");
+
+        assert!(status.success());
+        let content = std::fs::read_to_string(&marker).expect("marker file should exist");
+        assert!(content.contains("UPDATER_OK"));
+        let _ = std::fs::remove_file(&marker);
     }
 }
