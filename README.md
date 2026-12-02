@@ -14,6 +14,12 @@
       <img src="https://img.shields.io/badge/Lisans-All%20Rights%20Reserved%20(View--Only)-18181b?style=flat-square" alt="License" />
     </a>
   </p>
+  <br />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/screenshots/dashboard-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="./docs/screenshots/dashboard-light.png" />
+    <img src="./docs/screenshots/dashboard-dark.png" alt="peepDPI Kontrol Paneli" width="880" />
+  </picture>
 </div>
 
 ---
@@ -23,6 +29,22 @@
 **peepDPI**, Türkiye'deki internet servis sağlayıcılarının (ISS) uyguladığı **DPI (Derin Paket İnceleme)** ve **DNS zorlamasını** atlatan GoodbyeDPI Türkiye (`0.2.3rc3-turkey`) motorunu siyah CMD pencereleriyle uğraşmadan tek tıkla yönetmenizi sağlayan yerel bir Windows masaüstü uygulamasıdır.
 
 > **Önemli:** peepDPI bir **VPN değildir**. İnternet hızınızı düşürmez ve oyunlarda gecikmeye (ping artışına) yol açmaz.
+
+---
+
+## Ekran Görüntüleri
+
+| Kontrol Paneli (Koyu Mod) | Kontrol Paneli (Açık Mod) |
+| :---: | :---: |
+| ![Kontrol Paneli Koyu Mod](./docs/screenshots/dashboard-dark.png) | ![Kontrol Paneli Açık Mod](./docs/screenshots/dashboard-light.png) |
+
+| Profiller, Özel Parametreler & DNS | Otomatik Profil Testi |
+| :---: | :---: |
+| ![Profiller ve DNS](./docs/screenshots/profiles-dark.png) | ![Otomatik Profil Testi](./docs/screenshots/autotest-dark.png) |
+
+| Sekmeli Ayarlar | Hata Bildir (Sıfır Telemetri) |
+| :---: | :---: |
+| ![Ayarlar](./docs/screenshots/settings-dark.png) | ![Hata Bildir](./docs/screenshots/bug-report-dark.png) |
 
 ---
 
