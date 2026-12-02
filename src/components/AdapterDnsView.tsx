@@ -1,18 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
   Eraser,
   Globe,
   Info,
   Loader2,
+  Lock,
   Network,
   RefreshCw,
   RotateCcw,
+  ShieldCheck,
+  Unlock,
 } from "lucide-react";
-import type { NetworkAdapterInfo } from "../types";
+import type { DohStatus, NetworkAdapterInfo } from "../types";
 
 interface AdapterDnsViewProps {
   adapters: NetworkAdapterInfo[];
+  dohStatus: DohStatus | null;
   loading: boolean;
   isAdmin: boolean;
   onRefresh: () => void;
@@ -23,6 +27,12 @@ interface AdapterDnsViewProps {
   ) => Promise<void>;
   onResetDhcp: (adapterName: string) => Promise<void>;
   onFlushDns: () => Promise<void>;
+  onApplyDoh: (
+    adapterName: string,
+    providerId: string,
+    allowFallback: boolean
+  ) => Promise<void>;
+  onDisableDoh: (providerId?: string | null) => Promise<void>;
 }
 
 const ADAPTER_DNS_PRESETS = [
@@ -58,16 +68,20 @@ const ADAPTER_DNS_PRESETS = [
 
 export function AdapterDnsView({
   adapters,
+  dohStatus,
   loading,
   isAdmin,
   onRefresh,
   onApplyDns,
   onResetDhcp,
   onFlushDns,
+  onApplyDoh,
+  onDisableDoh,
 }: AdapterDnsViewProps) {
   const [selectedAdapter, setSelectedAdapter] = useState<string>("");
   const [customPrimary, setCustomPrimary] = useState("1.1.1.1");
   const [customSecondary, setCustomSecondary] = useState("1.0.0.1");
+  const [allowFallback, setAllowFallback] = useState(true);
   const [busyAction, setBusyAction] = useState(false);
 
   useEffect(() => {
@@ -80,6 +94,20 @@ export function AdapterDnsView({
   }, [adapters, selectedAdapter]);
 
   const activeAdapter = adapters.find((a) => a.name === selectedAdapter);
+
+  const activeDohIps = useMemo(() => {
+    const set = new Set<string>();
+    for (const s of dohStatus?.configuredServers ?? []) {
+      if (s.autoUpgrade) {
+        set.add(s.serverAddress.trim());
+      }
+    }
+    return set;
+  }, [dohStatus]);
+
+  const adapterHasDoh = (adapter: NetworkAdapterInfo) =>
+    !adapter.isDhcpDns &&
+    adapter.dnsServers.some((ip) => activeDohIps.has(ip.trim()));
 
   const runAction = async (fn: () => Promise<void>) => {
     setBusyAction(true);
@@ -96,11 +124,12 @@ export function AdapterDnsView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-zinc-950 dark:text-white tracking-tight">
-            Windows Adaptör DNS Değiştirici
+            Windows Adaptör DNS &amp; Şifreli DNS (DoH)
           </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            Aktif Wi-Fi veya Ethernet adaptörünüzün Windows DNS ayarını tek
-            tıkla değiştirin veya Otomatik (DHCP) ayarına döndürün.
+            Aktif Wi-Fi veya Ethernet adaptörünüzün Windows DNS ayarını
+            değiştirin, Windows 11&apos;de DNS-over-HTTPS (DoH) şifrelemesini
+            açın veya Otomatik (DHCP) ayarına döndürün.
           </p>
         </div>
 
@@ -141,8 +170,11 @@ export function AdapterDnsView({
           <strong className="text-zinc-950 dark:text-white">
             Yandex (77.88.8.8)
           </strong>{" "}
-          DNS tanımlamanız önerilir. Standart Türkiye ve Alternatif 3, 4, 5
-          profillerinde zorunlu değildir.
+          DNS tanımlamanız önerilir. Windows 11 kullanıcıları aşağıdan{" "}
+          <strong className="text-zinc-950 dark:text-white">
+            Şifreli DNS (DoH)
+          </strong>{" "}
+          ile DNS sorgularını HTTPS üzerinden koruyabilir.
         </p>
       </div>
 
@@ -164,6 +196,7 @@ export function AdapterDnsView({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {adapters.map((adapter) => {
               const selected = adapter.name === selectedAdapter;
+              const isDohEncrypted = adapterHasDoh(adapter);
               return (
                 <button
                   key={adapter.name}
@@ -192,15 +225,29 @@ export function AdapterDnsView({
                         </div>
                       </div>
                     </div>
-                    <span
-                      className={`text-[10px] font-medium px-2 py-0.5 rounded-md shrink-0 ${
-                        selected
-                          ? "bg-white/15 text-white dark:bg-black/10 dark:text-black"
-                          : "bg-zinc-100 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800"
-                      }`}
-                    >
-                      {adapter.isDhcpDns ? "Otomatik (DHCP)" : "Özel DNS"}
-                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {isDohEncrypted && (
+                        <span
+                          className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md ${
+                            selected
+                              ? "bg-white text-black dark:bg-black dark:text-white"
+                              : "bg-zinc-950 text-white dark:bg-white dark:text-black"
+                          }`}
+                        >
+                          <Lock className="w-2.5 h-2.5" />
+                          DoH
+                        </span>
+                      )}
+                      <span
+                        className={`text-[10px] font-medium px-2 py-0.5 rounded-md ${
+                          selected
+                            ? "bg-white/15 text-white dark:bg-black/10 dark:text-black"
+                            : "bg-zinc-100 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800"
+                        }`}
+                      >
+                        {adapter.isDhcpDns ? "Otomatik (DHCP)" : "Özel DNS"}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="mt-3 flex flex-wrap items-center gap-1.5">
@@ -239,14 +286,141 @@ export function AdapterDnsView({
         )}
       </div>
 
-      {/* DNS Actions for Selected Adapter */}
+      {/* Windows 11 Encrypted DNS (DoH) Section */}
+      {activeAdapter && (
+        <div className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-black flex items-center justify-center shrink-0">
+                <Lock className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
+                    Windows Şifreli DNS (DNS-over-HTTPS)
+                  </h3>
+                  <span
+                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-md ${
+                      dohStatus?.supported
+                        ? "bg-zinc-950 text-white dark:bg-white dark:text-black"
+                        : "bg-zinc-100 text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-800"
+                    }`}
+                  >
+                    {dohStatus?.supported
+                      ? `Windows 11 · Derleme ${dohStatus.osBuild}`
+                      : "Windows 11 Gerekli"}
+                  </span>
+                </div>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 leading-relaxed">
+                  {dohStatus?.note ||
+                    "Windows DNS-over-HTTPS durumu denetleniyor..."}
+                </p>
+              </div>
+            </div>
+
+            {dohStatus?.supported && activeDohIps.size > 0 && (
+              <button
+                onClick={() => runAction(() => onDisableDoh(null))}
+                disabled={!isAdmin || busyAction}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+              >
+                <Unlock className="w-3.5 h-3.5" />
+                DoH Şifrelemesini Kapat
+              </button>
+            )}
+          </div>
+
+          {dohStatus?.supported && (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+                {dohStatus.providers.map((provider) => {
+                  const isCurrentAdapter =
+                    !activeAdapter.isDhcpDns &&
+                    activeAdapter.dnsServers[0] === provider.primary;
+                  const isDohActive =
+                    isCurrentAdapter && activeDohIps.has(provider.primary);
+
+                  return (
+                    <button
+                      key={provider.id}
+                      onClick={() =>
+                        runAction(() =>
+                          onApplyDoh(
+                            activeAdapter.name,
+                            provider.id,
+                            allowFallback
+                          )
+                        )
+                      }
+                      disabled={!isAdmin || busyAction}
+                      className={`rounded-xl p-3.5 text-left border transition-all cursor-pointer disabled:opacity-50 ${
+                        isDohActive
+                          ? "bg-zinc-950 text-white border-zinc-950 dark:bg-white dark:text-black dark:border-white"
+                          : "bg-zinc-50 dark:bg-black border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-xs font-semibold truncate">
+                          {provider.name}
+                        </span>
+                        {isDohActive ? (
+                          <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                        ) : (
+                          <Lock className="w-3 h-3 opacity-50 shrink-0" />
+                        )}
+                      </div>
+                      <div className="font-mono text-[11px] mt-1.5">
+                        {provider.primary} · {provider.secondary}
+                      </div>
+                      <div
+                        className={`font-mono text-[10px] truncate mt-1 ${
+                          isDohActive
+                            ? "text-zinc-300 dark:text-zinc-600"
+                            : "text-zinc-500"
+                        }`}
+                        title={provider.dohTemplate}
+                      >
+                        {provider.dohTemplate.replace(/^https:\/\//, "")}
+                      </div>
+                      <span
+                        className={`inline-block mt-2 text-[10px] px-1.5 py-0.5 rounded font-medium ${
+                          isDohActive
+                            ? "bg-white/15 text-white dark:bg-black/10 dark:text-black"
+                            : "bg-zinc-200/70 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400"
+                        }`}
+                      >
+                        {isDohActive ? "DoH Aktif" : provider.tag}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <label className="flex items-center gap-2 text-[11px] text-zinc-600 dark:text-zinc-400 cursor-pointer select-none pt-1">
+                <input
+                  type="checkbox"
+                  checked={allowFallback}
+                  onChange={(e) => setAllowFallback(e.target.checked)}
+                  className="rounded border-zinc-300 dark:border-zinc-700 accent-zinc-950 dark:accent-white"
+                />
+                <span>
+                  DoH sunucusu geçici olarak yanıt vermezse standart UDP DNS
+                  yedeklemesine izin ver (bağlantı kesilmesini önler)
+                </span>
+              </label>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Standard IPv4 DNS Actions for Selected Adapter */}
       {activeAdapter && (
         <div className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 p-5 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Globe className="w-4 h-4 text-zinc-900 dark:text-white" />
               <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
-                &quot;{activeAdapter.name}&quot; için Hızlı DNS Uygula
+                &quot;{activeAdapter.name}&quot; için Standart Hızlı DNS
               </h3>
             </div>
             <button
@@ -352,7 +526,8 @@ export function AdapterDnsView({
             </div>
             {!isAdmin && (
               <p className="text-[11px] text-zinc-500 mt-2">
-                Adaptör DNS değiştirmek için Yönetici yetkisi gereklidir.
+                Adaptör DNS veya DoH değiştirmek için Yönetici yetkisi
+                gereklidir.
               </p>
             )}
           </div>

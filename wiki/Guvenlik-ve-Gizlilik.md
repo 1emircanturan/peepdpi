@@ -17,5 +17,9 @@ peepDPI kullanıcı gizliliğini temel ilke kabul eder:
 - Uygulama içi güncelleyici yalnızca `https://github.com/1emircanturan/peepdpi/releases/download/` adresinden indirme yapar.
 - İndirilen kurulum dosyası çalıştırılmadan önce `SHA256SUMS.txt` dosyasındaki 256-bit özet ile otomatik doğrulanır; uyuşmazlık tespit edilirse dosya anında silinir ve kurulum iptal edilir.
 
+## Onaylı Sistem Değişiklikleri
+- **Windows Defender Dışlama Yardımcısı** yalnızca doğrulanmış `goodbyedpi.exe` / `WinDivert` çekirdek klasörünü işler ve hiçbir zaman kullanıcı onayı olmadan değişiklik yapmaz.
+- **Şifreli DNS (DoH)** ve **Acil Ağ Kurtarma** araçları yalnızca kullanıcı tarafından açıkça tetiklendiğinde çalışır.
+
 ## Güvenlik Açığı Bildirme
 Bir güvenlik açığı bulursanız lütfen herkese açık Issue açmak yerine **[Özel Güvenlik Bildirimi](https://github.com/1emircanturan/peepdpi/security/advisories/new)** kanalını kullanın. Ayrıntılar için [SECURITY.md](https://github.com/1emircanturan/peepdpi/blob/main/SECURITY.md) dosyasına bakın.

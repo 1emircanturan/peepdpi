@@ -9,8 +9,11 @@ import type {
   BugReportSuggestion,
   ConnectionProbeResult,
   CustomProfile,
+  DefenderExclusionStatus,
   DiagnosticsReport,
   DnsPreset,
+  DohStatus,
+  EmergencyRecoveryReport,
   GithubRelease,
   LogEntry,
   NetworkAdapterInfo,
@@ -52,8 +55,14 @@ export const api = {
 
   testConnection: (url: string) =>
     invoke<ConnectionProbeResult>("test_connection", { url }),
-  runAutoProfileTest: (targetUrl: string) =>
-    invoke<ProfileTestResult[]>("run_auto_profile_test", { targetUrl }),
+  runAutoProfileTest: (
+    targetUrls: string[],
+    includeCustomProfiles = true
+  ) =>
+    invoke<ProfileTestResult[]>("run_auto_profile_test", {
+      targetUrls,
+      includeCustomProfiles,
+    }),
   cancelAutoProfileTest: () => invoke<void>("cancel_auto_profile_test"),
 
   getNetworkAdapters: () =>
@@ -68,7 +77,27 @@ export const api = {
     invoke<string>("reset_adapter_dns", { adapterName }),
   flushDns: () => invoke<string>("flush_dns"),
 
+  getDohStatus: () => invoke<DohStatus>("get_doh_status"),
+  applyAdapterDnsDoh: (
+    adapterName: string,
+    providerId: string,
+    allowFallback = true
+  ) =>
+    invoke<string>("apply_adapter_dns_doh", {
+      adapterName,
+      providerId,
+      allowFallback,
+    }),
+  disableAdapterDoh: (providerId?: string | null) =>
+    invoke<string>("disable_adapter_doh", { providerId: providerId ?? null }),
+
   getDiagnostics: () => invoke<DiagnosticsReport>("get_diagnostics"),
+  getDefenderExclusionStatus: () =>
+    invoke<DefenderExclusionStatus>("get_defender_exclusion_status"),
+  setDefenderExclusion: (add: boolean) =>
+    invoke<DefenderExclusionStatus>("set_defender_exclusion", { add }),
+  emergencyNetworkRecovery: () =>
+    invoke<EmergencyRecoveryReport>("emergency_network_recovery"),
 
   fetchGithubReleases: () => invoke<GithubRelease[]>("fetch_github_releases"),
   checkForUpdates: () => invoke<UpdateCheckResult>("check_for_updates"),

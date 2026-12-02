@@ -3,7 +3,16 @@
 ## Antivirüs / Windows Defender Uyarısı Alıyorum
 `WinDivert.dll` ve `WinDivert64.sys` çekirdek seviyesinde ağ paketlerini işlediği için bazı antivirüsler bunu yanlış pozitif (false positive) olarak işaretleyebilir.
 - Dosyaların resmi olduğunu doğrulamak için [Releases](https://github.com/1emircanturan/peepdpi/releases/latest) sayfasındaki `SHA256SUMS.txt` ile hash karşılaştırması yapabilirsiniz.
-- Gerekirse kurulum klasörünü (`C:\Program Files\peepDPI`) ve servis kullanıyorsanız `C:\ProgramData\peepDPI` klasörünü dışlamalara ekleyin.
+- **Windows Defender Dışlama Yardımcısı:** **Tanı & Loglar** sekmesindeki **Windows Defender Dışlama Yardımcısı** kartı, `peepDPI` çekirdek klasörünün dışlama durumunu gösterir ve açık onayınızla tek tıkla dışlama ekleyip kaldırmanızı sağlar.
+- Üçüncü parti antivirüs kullanıyorsanız `C:\Program Files\peepDPI` ve servis kullanıyorsanız `C:\ProgramData\peepDPI` klasörünü istisnalara ekleyebilirsiniz.
+
+## İnternet Bağlantısı Bozuldu / Her Şeyi Sıfırlamak İstiyorum
+**Tanı & Loglar** sekmesindeki **Tek Tıkla Acil Ağ Kurtarma** aracı onayınız sonrası şu 5 adımı sırayla çalıştırır:
+1. Çalışan Anlık Mod (`goodbyedpi.exe`) sürecini durdurur.
+2. `GoodbyeDPI`, `WinDivert` ve `WinDivert14` servislerini durdurup kaldırır.
+3. Windows 11 Şifreli DNS (DoH) otomatik yükseltme kayıtlarını kapatır.
+4. Tüm aktif ağ adaptörlerinin DNS ayarlarını Otomatik (DHCP) durumuna döndürür.
+5. Windows DNS önbelleğini (`ipconfig /flushdns`) temizler.
 
 ## Kaspersky Kurulu ve Bağlantı Çalışmıyor
 Kaspersky antivirüs yazılımı (devre dışı bırakılsa bile) WinDivert çekirdek sürücüsünü engelleyebilir. peepDPI içindeki **Tanı & Loglar** sekmesi bu çakışmayı otomatik algılar. Çözüm için Kaspersky ağ koruması dışlamalarını kontrol etmeniz veya alternatif güvenlik çözümleri değerlendirmeniz gerekebilir.

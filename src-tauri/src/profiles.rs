@@ -384,7 +384,12 @@ pub fn settings_file_path() -> PathBuf {
 pub fn load_settings() -> AppSettings {
     let path = settings_file_path();
     if let Ok(content) = fs::read_to_string(&path) {
-        if let Ok(parsed) = serde_json::from_str::<AppSettings>(&content) {
+        if let Ok(mut parsed) = serde_json::from_str::<AppSettings>(&content) {
+            // Existing users upgrading from v1.0.3 already have settings.json on disk;
+            // keep onboarding dismissed unless explicitly saved as false.
+            if !content.contains("onboardingCompleted") {
+                parsed.onboarding_completed = true;
+            }
             return parsed;
         }
     }

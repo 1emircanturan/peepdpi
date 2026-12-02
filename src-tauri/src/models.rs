@@ -95,6 +95,8 @@ pub struct AppSettings {
     pub start_minimized_to_tray: bool,
     #[serde(default = "default_true")]
     pub watchdog_enabled: bool,
+    #[serde(default)]
+    pub onboarding_completed: bool,
 }
 
 impl Default for AppSettings {
@@ -115,6 +117,7 @@ impl Default for AppSettings {
             auto_connect_on_launch: false,
             start_minimized_to_tray: false,
             watchdog_enabled: true,
+            onboarding_completed: false,
         }
     }
 }
@@ -163,9 +166,17 @@ pub struct AppStatus {
 pub struct ProfileTestResult {
     pub profile_id: String,
     pub profile_name: String,
+    #[serde(default)]
+    pub is_custom: bool,
     pub status: String, // "pending" | "testing" | "success" | "failed" | "cancelled"
     pub latency_ms: Option<u64>,
     pub http_status: Option<u16>,
+    #[serde(default)]
+    pub passed_targets: usize,
+    #[serde(default)]
+    pub total_targets: usize,
+    #[serde(default)]
+    pub target_results: Vec<ConnectionProbeResult>,
     pub detail: String,
 }
 
@@ -289,4 +300,59 @@ pub struct BugReportBuildResult {
     pub issue_url: String,
     pub markdown_body: String,
     pub truncated_for_url: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DohProviderInfo {
+    pub id: String,
+    pub name: String,
+    pub primary: String,
+    pub secondary: String,
+    pub doh_template: String,
+    pub tag: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DohServerEntry {
+    pub server_address: String,
+    pub doh_template: String,
+    pub auto_upgrade: bool,
+    pub allow_fallback_to_udp: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DohStatus {
+    pub supported: bool,
+    pub os_build: u32,
+    pub configured_servers: Vec<DohServerEntry>,
+    pub providers: Vec<DohProviderInfo>,
+    pub note: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DefenderExclusionStatus {
+    pub available: bool,
+    pub binary_dir: Option<String>,
+    pub is_excluded: bool,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecoveryStepResult {
+    pub id: String,
+    pub title: String,
+    pub ok: bool,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EmergencyRecoveryReport {
+    pub all_ok: bool,
+    pub steps: Vec<RecoveryStepResult>,
 }

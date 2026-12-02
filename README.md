@@ -51,16 +51,17 @@
 ## Özellikler
 
 - **Minimalist Siyah & Beyaz Tasarım + Özel Başlık Çubuğu:** Açık Mod, Koyu Mod ve Windows Sistem Temasıyla birebir uyumlu çerçevesiz pencere çubuğu ve kalıcı tema kaydı.
+- **3 Adımlı İlk Kurulum Sihirbazı:** İlk açılışta (ve istenirse Ayarlar'dan tekrar açılabilen) ortam kontrolü, çoklu hedef otomatik profil testi ve isteğe bağlı başlangıç/DoH ayarlarıyla 1 dakikada bağlantı rehberi.
 - **7 Hazır Türkiye & Superonline Profili + Özel Profil Oluşturucu:** Standart Türkiye + Alternatif 1–6 profillerinin yanı sıra kendi parametrelerinizle özel profiller oluşturup yönetebilirsiniz.
 - **Domain Listesi / Blacklist (`--blacklist`):** Yalnızca seçili alan adlarına DPI atlatma uygular; hazır **Discord, Roblox, Pastebin & Medya** paketleri + özel domain ekleme desteği.
 - **Dahili DNS Yönlendirme Seçici:** Yandex DNS (Port 1253 — varsayılan), Cloudflare, Google, AdGuard veya Özel IPv4/IPv6 + Port.
 - **İki Çalışma Modu & Akıllı Otomasyon:**
-  - **Anlık Mod + Gelişmiş Sistem Tepsisi:** Gizli süreçle çalışır; tepsi menüsünden anlık durumu görebilir ve pencereyi açmadan profil değiştirebilirsiniz.
+  - **Anlık Mod + Dinamik Sistem Tepsisi İkonu:** Gizli süreçle çalışır; tepsi ikonu bağlı, pasif ve test durumlarına göre monokrom durum rozetiyle canlı olarak değişir ve sağ tık menüsünden pencereyi açmadan profil değiştirilebilir.
   - **UAC'siz Başlangıç & Watchdog:** Görev Zamanlayıcı ile Windows açılışında tepside sessiz başlar, otomatik bağlanır ve motor beklenmedik kapanırsa otomatik yeniden başlatır.
   - **Windows Servisi Modu:** Çekirdek dosyaları kalıcı `%ProgramData%\peepDPI` dizinine yerleştirerek otomatik başlayan servis kurar; klasör taşınsa dahi servis bozulmaz. Tek tıkla `GoodbyeDPI`, `WinDivert` ve `WinDivert14` servislerini tamamen temizler.
-- **Otomatik Profil Testi:** 7 profili sırayla test ederek (Discord veya özel bir hedef URL üzerinden) ISS'nizde çalışan en hızlı profili otomatik bulur.
-- **Windows Adaptör DNS Değiştirici:** Alternatif 1, 2 ve 6 gibi dahili DNS içermeyen profiller için aktif Wi-Fi/Ethernet adaptörüne tek tıkla DNS tanımlar, DHCP'ye sıfırlar ve DNS önbelleğini temizler.
-- **Sistem Tanı & Canlı Log Konsolu:** Yönetici yetkisi, WinDivert dosya bütünlüğü, Kaspersky/antivirüs çakışması ve çoklu DPI süreci denetimi.
+- **Çoklu Hedef & Özel Profil Destekli Akıllı Profil Testi:** Hazır ve özel profilleri sırayla başlatıp seçtiğiniz birden fazla hedefe (Discord, Roblox, Pastebin, YouTube, GitHub veya özel URL'ler) paralel bağlanarak en yüksek skorlu ve en hızlı profili bulur.
+- **Windows Adaptör DNS & Şifreli DNS (DoH) Değiştirici:** Aktif Wi-Fi/Ethernet adaptörüne tek tıkla standart DNS veya Windows 11'de yerleşik **DNS-over-HTTPS (Cloudflare, Google, AdGuard, Quad9)** şifrelemesi uygular, DHCP'ye sıfırlar ve DNS önbelleğini temizler.
+- **Sistem Tanı, Defender Dışlama Yardımcısı & Tek Tıkla Acil Ağ Kurtarma:** Yönetici yetkisi, WinDivert dosya bütünlüğü, Kaspersky/antivirüs çakışması denetimi; kullanıcı onaylı Windows Defender klasör dışlama yardımcısı ve 5 adımlı Acil Ağ Kurtarma aracı.
 - **Telemetrisiz Uygulama İçi Hata Bildirimi:** Sıfır telemetri ilkesiyle çalışır; sistem hatasına göre başlık ve açıklamayı otomatik hazırlar, logları yalnızca kullanıcı izniyle maskelenmiş biçimde ekler.
 - **Canlı GitHub Releases & Silmeden Yerinde Güncelleyici:** Güncelleme notları doğrudan bu deponun [Releases](https://github.com/1emircanturan/peepdpi/releases) bölümünden canlı çekilir; yeni sürümler `SHA256SUMS.txt` ile bütünlüğü doğrulanır, uygulama kaldırılmadan sessizce üzerine kurulur ve otomatik olarak yeniden başlatılır.
 

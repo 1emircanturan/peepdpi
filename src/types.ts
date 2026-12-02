@@ -67,6 +67,7 @@ export interface AppSettings {
   autoConnectOnLaunch: boolean;
   startMinimizedToTray: boolean;
   watchdogEnabled: boolean;
+  onboardingCompleted: boolean;
 }
 
 export interface LogEntry {
@@ -105,9 +106,13 @@ export interface AppStatus {
 export interface ProfileTestResult {
   profileId: string;
   profileName: string;
+  isCustom: boolean;
   status: "pending" | "testing" | "success" | "failed" | "cancelled";
   latencyMs: number | null;
   httpStatus: number | null;
+  passedTargets: number;
+  totalTargets: number;
+  targetResults: ConnectionProbeResult[];
   detail: string;
 }
 
@@ -219,4 +224,47 @@ export interface BugReportBuildResult {
   issueUrl: string;
   markdownBody: string;
   truncatedForUrl: boolean;
+}
+
+export interface DohProviderInfo {
+  id: string;
+  name: string;
+  primary: string;
+  secondary: string;
+  dohTemplate: string;
+  tag: string;
+}
+
+export interface DohServerEntry {
+  serverAddress: string;
+  dohTemplate: string;
+  autoUpgrade: boolean;
+  allowFallbackToUdp: boolean;
+}
+
+export interface DohStatus {
+  supported: boolean;
+  osBuild: number;
+  configuredServers: DohServerEntry[];
+  providers: DohProviderInfo[];
+  note: string;
+}
+
+export interface DefenderExclusionStatus {
+  available: boolean;
+  binaryDir: string | null;
+  isExcluded: boolean;
+  detail: string;
+}
+
+export interface RecoveryStepResult {
+  id: string;
+  title: string;
+  ok: boolean;
+  detail: string;
+}
+
+export interface EmergencyRecoveryReport {
+  allOk: boolean;
+  steps: RecoveryStepResult[];
 }

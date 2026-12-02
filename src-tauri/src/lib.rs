@@ -3,13 +3,15 @@ mod models;
 mod profiles;
 mod state;
 mod system;
+mod tray_icons;
 mod updater;
 
 use chrono::Utc;
 use models::{
     AppSettings, AppStatus, BugReportBuildResult, BugReportSubmission, BugReportSuggestion,
-    ConnectionProbeResult, CustomProfile, DiagnosticsReport, DnsPreset, GithubRelease, LogEntry,
-    NetworkAdapterInfo, Profile, ProfileTestResult, UpdateCheckResult,
+    ConnectionProbeResult, CustomProfile, DefenderExclusionStatus, DiagnosticsReport, DnsPreset,
+    DohStatus, EmergencyRecoveryReport, GithubRelease, LogEntry, NetworkAdapterInfo, Profile,
+    ProfileTestResult, RecoveryStepResult, UpdateCheckResult,
 };
 use profiles::{
     blacklist_file_path, build_profile_args, find_profile_in, format_args_preview,
@@ -18,20 +20,55 @@ use profiles::{
 };
 use state::AppState;
 use std::process::Stdio;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::Duration;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 use tokio::io::{AsyncBufReadExt, BufReader};
+use tray_icons::TrayVisualState;
 
 const TRAY_ID: &str = "peepdpi-tray";
 const MAX_WATCHDOG_RETRIES: u32 = 5;
+static LAST_TRAY_VISUAL: AtomicU8 = AtomicU8::new(255);
+
+fn apply_tray_visual_icon(app: &AppHandle, state: TrayVisualState, force: bool) {
+    let code = match state {
+        TrayVisualState::Inactive => 0,
+        TrayVisualState::Active => 1,
+        TrayVisualState::Testing => 2,
+    };
+    if !force && LAST_TRAY_VISUAL.load(Ordering::SeqCst) == code {
+        return;
+    }
+    let Some(tray) = app.tray_by_id(TRAY_ID) else {
+        return;
+    };
+    if let Some(icon) = tray_icons::icon_for_state(state) {
+        if tray.set_icon(Some(icon)).is_ok() {
+            LAST_TRAY_VISUAL.store(code, Ordering::SeqCst);
+        }
+    }
+}
 
 fn rebuild_tray_menu(app: &AppHandle, is_active: bool, active_label: Option<&str>) {
     let Some(tray) = app.tray_by_id(TRAY_ID) else {
         return;
     };
+
+    let is_testing = app
+        .try_state::<AppState>()
+        .map(|s| s.testing.load(Ordering::SeqCst))
+        .unwrap_or(false);
+
+    let visual = if is_testing {
+        TrayVisualState::Testing
+    } else if is_active {
+        TrayVisualState::Active
+    } else {
+        TrayVisualState::Inactive
+    };
+    apply_tray_visual_icon(app, visual, false);
 
     let settings = app
         .try_state::<AppState>()
@@ -46,10 +83,12 @@ fn rebuild_tray_menu(app: &AppHandle, is_active: bool, active_label: Option<&str
         .or_else(|| selected_profile.map(|p| p.short_label.as_str()))
         .unwrap_or("Standart TR");
 
-    let tip = if is_active {
-        format!("peepDPI — Aktif ({display_label})")
+    let tip = if is_testing {
+        "peepDPI — Otomatik Profil Testi Sürüyor...".to_string()
+    } else if is_active {
+        format!("peepDPI — Bağlı ({display_label})")
     } else {
-        format!("peepDPI — Durduruldu ({display_label})")
+        format!("peepDPI — Bağlı Değil ({display_label})")
     };
     let _ = tray.set_tooltip(Some(&tip));
 
@@ -156,6 +195,16 @@ async fn build_status(app: &AppHandle, state: &AppState) -> AppStatus {
 
     let bin_dir = system::resolve_binary_dir(app, state.arch);
     let binaries_ok = bin_dir.is_some();
+    let testing = state.testing.load(Ordering::SeqCst);
+
+    let visual = if testing {
+        TrayVisualState::Testing
+    } else if instant_running || service.running {
+        TrayVisualState::Active
+    } else {
+        TrayVisualState::Inactive
+    };
+    apply_tray_visual_icon(app, visual, false);
 
     AppStatus {
         is_admin: state.is_admin,
@@ -168,7 +217,7 @@ async fn build_status(app: &AppHandle, state: &AppState) -> AppStatus {
         service,
         binary_dir: bin_dir.map(|p| p.display().to_string()),
         binaries_ok,
-        testing: state.testing.load(Ordering::SeqCst),
+        testing,
         autostart_enabled,
         watchdog_restarts,
     }
@@ -698,7 +747,8 @@ async fn test_connection(
 async fn run_auto_profile_test(
     app: AppHandle,
     state: State<'_, AppState>,
-    target_url: String,
+    target_urls: Vec<String>,
+    include_custom_profiles: Option<bool>,
 ) -> Result<Vec<ProfileTestResult>, String> {
     if !state.is_admin {
         return Err("Otomatik profil testi için Yönetici yetkisi gereklidir.".into());
@@ -707,12 +757,46 @@ async fn run_auto_profile_test(
         return Err("Zaten devam eden bir profil testi var.".into());
     }
     state.cancel_test.store(false, Ordering::SeqCst);
+    rebuild_tray_menu(&app, false, None);
 
-    let all_profiles = get_builtin_profiles();
+    let mut clean_targets: Vec<String> = Vec::new();
+    for raw in target_urls {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let normalized = if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+            trimmed.to_string()
+        } else {
+            format!("https://{trimmed}")
+        };
+        if !clean_targets
+            .iter()
+            .any(|u| u.eq_ignore_ascii_case(&normalized))
+        {
+            clean_targets.push(normalized);
+        }
+        if clean_targets.len() >= 8 {
+            break;
+        }
+    }
+    if clean_targets.is_empty() {
+        clean_targets.push("https://discord.com".into());
+    }
+
+    let settings = state.settings.lock().unwrap().clone();
+    let use_custom = include_custom_profiles.unwrap_or(true);
+    let all_profiles = if use_custom {
+        get_all_profiles(&settings.custom_profiles)
+    } else {
+        get_builtin_profiles()
+    };
+
     let bin_dir = match system::resolve_binary_dir(&app, state.arch) {
         Some(dir) => dir,
         None => {
             state.testing.store(false, Ordering::SeqCst);
+            rebuild_tray_menu(&app, false, None);
             return Err("goodbyedpi.exe ve WinDivert dosyaları bulunamadı.".into());
         }
     };
@@ -732,25 +816,31 @@ async fn run_auto_profile_test(
         tokio::time::sleep(Duration::from_millis(450)).await;
     }
 
+    let total_targets = clean_targets.len();
     state.push_log(
         &app,
         "info",
         "Otomatik Test",
         format!(
-            "7 profil '{}' hedefi üzerinden sırayla test ediliyor...",
-            target_url
+            "{} profil, {} hedef ({}) üzerinden test ediliyor...",
+            all_profiles.len(),
+            total_targets,
+            clean_targets.join(", ")
         ),
     );
 
-    let settings = state.settings.lock().unwrap().clone();
     let mut results: Vec<ProfileTestResult> = all_profiles
         .iter()
         .map(|p| ProfileTestResult {
             profile_id: p.id.clone(),
             profile_name: p.name.clone(),
+            is_custom: p.is_custom,
             status: "pending".into(),
             latency_ms: None,
             http_status: None,
+            passed_targets: 0,
+            total_targets,
+            target_results: Vec::new(),
             detail: "Sırada bekliyor".into(),
         })
         .collect();
@@ -768,7 +858,10 @@ async fn run_auto_profile_test(
         }
 
         results[idx].status = "testing".into();
-        results[idx].detail = "Profil başlatılıyor ve hedefe bağlanılıyor...".into();
+        results[idx].detail = format!(
+            "Profil başlatılıyor ve {} hedef paralel test ediliyor...",
+            total_targets
+        );
         let _ = app.emit("auto-test-progress", &results);
 
         let args = build_profile_args(
@@ -789,7 +882,7 @@ async fn run_auto_profile_test(
 
         match spawn_res {
             Ok(mut child) => {
-                tokio::time::sleep(Duration::from_millis(1200)).await;
+                tokio::time::sleep(Duration::from_millis(1150)).await;
 
                 if let Ok(Some(exited)) = child.try_wait() {
                     results[idx].status = "failed".into();
@@ -798,23 +891,75 @@ async fn run_auto_profile_test(
                         exited.code().unwrap_or(-1)
                     );
                 } else {
-                    let probe = system::probe_url(&target_url, 5000).await;
-                    results[idx].status = if probe.ok { "success" } else { "failed" }.into();
-                    results[idx].latency_ms = probe.latency_ms;
-                    results[idx].http_status = probe.http_status;
-                    results[idx].detail = probe.detail.clone();
+                    let mut join_set = tokio::task::JoinSet::new();
+                    for (t_idx, url) in clean_targets.iter().cloned().enumerate() {
+                        join_set.spawn(async move {
+                            let probe = system::probe_url(&url, 5000).await;
+                            (t_idx, probe)
+                        });
+                    }
+
+                    let mut indexed: Vec<(usize, ConnectionProbeResult)> =
+                        Vec::with_capacity(total_targets);
+                    while let Some(res) = join_set.join_next().await {
+                        if let Ok(pair) = res {
+                            indexed.push(pair);
+                        }
+                    }
+                    indexed.sort_by_key(|(i, _)| *i);
+                    let target_results: Vec<ConnectionProbeResult> =
+                        indexed.into_iter().map(|(_, p)| p).collect();
+
+                    let passed_list: Vec<&ConnectionProbeResult> =
+                        target_results.iter().filter(|p| p.ok).collect();
+                    let passed_count = passed_list.len();
+
+                    let avg_latency = if passed_count > 0 {
+                        let sum: u64 = passed_list.iter().filter_map(|p| p.latency_ms).sum();
+                        Some(sum / passed_count as u64)
+                    } else {
+                        None
+                    };
+                    let first_http = passed_list.iter().find_map(|p| p.http_status);
+
+                    let detail = if total_targets == 1 {
+                        target_results
+                            .first()
+                            .map(|p| p.detail.clone())
+                            .unwrap_or_else(|| "Sonuç alınamadı".into())
+                    } else if passed_count == total_targets {
+                        format!(
+                            "{passed_count}/{total_targets} hedefe erişildi · ort. {} ms",
+                            avg_latency.unwrap_or(0)
+                        )
+                    } else if passed_count > 0 {
+                        format!(
+                            "{passed_count}/{total_targets} hedefe erişildi (kısmi) · ort. {} ms",
+                            avg_latency.unwrap_or(0)
+                        )
+                    } else {
+                        format!("0/{total_targets} hedefe ulaşılamadı (DPI engeli veya zaman aşımı)")
+                    };
+
+                    results[idx].status = if passed_count > 0 { "success" } else { "failed" }.into();
+                    results[idx].latency_ms = avg_latency;
+                    results[idx].http_status = first_http;
+                    results[idx].passed_targets = passed_count;
+                    results[idx].total_targets = total_targets;
+                    results[idx].target_results = target_results;
+                    results[idx].detail = detail.clone();
 
                     state.push_log(
                         &app,
-                        if probe.ok { "success" } else { "warn" },
+                        if passed_count > 0 { "success" } else { "warn" },
                         "Otomatik Test",
-                        format!("[{}] {}", profile.short_label, probe.detail),
+                        format!("[{}] {}", profile.short_label, detail),
                     );
                 }
 
                 let _ = child.kill().await;
                 let _ = child.wait().await;
-                tokio::time::sleep(Duration::from_millis(450)).await;
+                tokio::time::sleep(Duration::from_millis(400)).await;
             }
             Err(e) => {
                 results[idx].status = "failed".into();
@@ -827,6 +972,7 @@ async fn run_auto_profile_test(
 
     state.testing.store(false, Ordering::SeqCst);
     let status = build_status(&app, &state).await;
+    rebuild_tray_menu(&app, status.instant_running || status.service.running, None);
     let _ = app.emit("status-changed", &status);
     state.push_log(
         &app,
@@ -898,6 +1044,240 @@ async fn flush_dns(app: AppHandle, state: State<'_, AppState>) -> Result<String,
         .map_err(|e| format!("Görev hatası: {e}"))??;
     state.push_log(&app, "info", "DNS", &msg);
     Ok(msg)
+}
+
+#[tauri::command]
+async fn get_doh_status() -> Result<DohStatus, String> {
+    tokio::task::spawn_blocking(system::get_doh_status)
+        .await
+        .map_err(|e| format!("DoH durumu okunamadı: {e}"))
+}
+
+#[tauri::command]
+async fn apply_adapter_dns_doh(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    adapter_name: String,
+    provider_id: String,
+    allow_fallback: Option<bool>,
+) -> Result<String, String> {
+    if !state.is_admin {
+        return Err("Şifreli DNS (DoH) etkinleştirmek için Yönetici yetkisi gereklidir.".into());
+    }
+    let fb = allow_fallback.unwrap_or(true);
+    let msg = tokio::task::spawn_blocking(move || {
+        system::apply_adapter_dns_doh(&adapter_name, &provider_id, fb)
+    })
+    .await
+    .map_err(|e| format!("Görev hatası: {e}"))??;
+    state.push_log(&app, "success", "Şifreli DNS (DoH)", &msg);
+    Ok(msg)
+}
+
+#[tauri::command]
+async fn disable_adapter_doh(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    provider_id: Option<String>,
+) -> Result<String, String> {
+    if !state.is_admin {
+        return Err("Şifreli DNS (DoH) kapatmak için Yönetici yetkisi gereklidir.".into());
+    }
+    let msg = tokio::task::spawn_blocking(move || {
+        system::disable_doh_servers(provider_id.as_deref())
+    })
+    .await
+    .map_err(|e| format!("Görev hatası: {e}"))??;
+    state.push_log(&app, "info", "Şifreli DNS (DoH)", &msg);
+    Ok(msg)
+}
+
+#[tauri::command]
+async fn get_defender_exclusion_status(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<DefenderExclusionStatus, String> {
+    let bin_dir = system::resolve_binary_dir(&app, state.arch);
+    let is_admin = state.is_admin;
+    tokio::task::spawn_blocking(move || {
+        system::get_defender_exclusion_status(bin_dir.as_deref(), is_admin)
+    })
+    .await
+    .map_err(|e| format!("Defender durumu okunamadı: {e}"))
+}
+
+#[tauri::command]
+async fn set_defender_exclusion(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    add: bool,
+) -> Result<DefenderExclusionStatus, String> {
+    if !state.is_admin {
+        return Err("Windows Defender dışlama ayarı için Yönetici yetkisi gereklidir.".into());
+    }
+    let bin_dir = system::resolve_binary_dir(&app, state.arch)
+        .ok_or_else(|| "peepDPI çekirdek klasörü (goodbyedpi.exe) bulunamadı.".to_string())?;
+    let bin_clone = bin_dir.clone();
+    let msg = tokio::task::spawn_blocking(move || system::set_defender_exclusion(&bin_clone, add))
+        .await
+        .map_err(|e| format!("Görev hatası: {e}"))??;
+    state.push_log(&app, "success", "Defender", &msg);
+
+    let bin_check = bin_dir;
+    let is_admin = state.is_admin;
+    tokio::task::spawn_blocking(move || {
+        system::get_defender_exclusion_status(Some(&bin_check), is_admin)
+    })
+    .await
+    .map_err(|e| format!("Defender durumu yeniden okunamadı: {e}"))
+}
+
+#[tauri::command]
+async fn emergency_network_recovery(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<EmergencyRecoveryReport, String> {
+    if !state.is_admin {
+        return Err("Acil Ağ Kurtarma için Yönetici yetkisi gereklidir.".into());
+    }
+
+    state.push_log(
+        &app,
+        "warn",
+        "Acil Kurtarma",
+        "Tek tıkla Acil Ağ Kurtarma başlatıldı...",
+    );
+    let mut steps: Vec<RecoveryStepResult> = Vec::new();
+
+    // 1. Stop Instant Mode
+    match stop_instant_internal(&app, &state, true).await {
+        Ok(was_running) => steps.push(RecoveryStepResult {
+            id: "instant".into(),
+            title: "Anlık DPI Süreci".into(),
+            ok: true,
+            detail: if was_running {
+                "Çalışan goodbyedpi.exe süreci durduruldu.".into()
+            } else {
+                "Çalışan anlık süreç yoktu.".into()
+            },
+        }),
+        Err(e) => steps.push(RecoveryStepResult {
+            id: "instant".into(),
+            title: "Anlık DPI Süreci".into(),
+            ok: false,
+            detail: e,
+        }),
+    }
+
+    // 2. Remove Services & WinDivert drivers
+    match tokio::task::spawn_blocking(system::remove_all_services).await {
+        Ok(Ok(notes)) => steps.push(RecoveryStepResult {
+            id: "services".into(),
+            title: "Servis & WinDivert Sürücüleri".into(),
+            ok: true,
+            detail: if notes.is_empty() {
+                "Servis ve WinDivert kayıtları temiz.".into()
+            } else {
+                notes.join(" ")
+            },
+        }),
+        Ok(Err(e)) => steps.push(RecoveryStepResult {
+            id: "services".into(),
+            title: "Servis & WinDivert Sürücüleri".into(),
+            ok: false,
+            detail: e,
+        }),
+        Err(e) => steps.push(RecoveryStepResult {
+            id: "services".into(),
+            title: "Servis & WinDivert Sürücüleri".into(),
+            ok: false,
+            detail: format!("Görev hatası: {e}"),
+        }),
+    }
+
+    // 3. Disable DoH auto-upgrade (Windows 11)
+    match tokio::task::spawn_blocking(|| system::disable_doh_servers(None)).await {
+        Ok(Ok(msg)) => steps.push(RecoveryStepResult {
+            id: "doh".into(),
+            title: "Şifreli DNS (DoH) Kayıtları".into(),
+            ok: true,
+            detail: msg,
+        }),
+        Ok(Err(e)) => steps.push(RecoveryStepResult {
+            id: "doh".into(),
+            title: "Şifreli DNS (DoH) Kayıtları".into(),
+            ok: false,
+            detail: e,
+        }),
+        Err(e) => steps.push(RecoveryStepResult {
+            id: "doh".into(),
+            title: "Şifreli DNS (DoH) Kayıtları".into(),
+            ok: false,
+            detail: format!("Görev hatası: {e}"),
+        }),
+    }
+
+    // 4. Reset all active network adapters to DHCP DNS
+    match tokio::task::spawn_blocking(system::reset_all_active_adapters_dhcp).await {
+        Ok(Ok(notes)) => steps.push(RecoveryStepResult {
+            id: "adapters".into(),
+            title: "Adaptör DNS Ayarları (DHCP)".into(),
+            ok: true,
+            detail: notes.join(" "),
+        }),
+        Ok(Err(e)) => steps.push(RecoveryStepResult {
+            id: "adapters".into(),
+            title: "Adaptör DNS Ayarları (DHCP)".into(),
+            ok: false,
+            detail: e,
+        }),
+        Err(e) => steps.push(RecoveryStepResult {
+            id: "adapters".into(),
+            title: "Adaptör DNS Ayarları (DHCP)".into(),
+            ok: false,
+            detail: format!("Görev hatası: {e}"),
+        }),
+    }
+
+    // 5. Flush Windows DNS Cache
+    match tokio::task::spawn_blocking(system::flush_dns_cache).await {
+        Ok(Ok(msg)) => steps.push(RecoveryStepResult {
+            id: "flush".into(),
+            title: "Windows DNS Önbelleği".into(),
+            ok: true,
+            detail: msg,
+        }),
+        Ok(Err(e)) => steps.push(RecoveryStepResult {
+            id: "flush".into(),
+            title: "Windows DNS Önbelleği".into(),
+            ok: false,
+            detail: e,
+        }),
+        Err(e) => steps.push(RecoveryStepResult {
+            id: "flush".into(),
+            title: "Windows DNS Önbelleği".into(),
+            ok: false,
+            detail: format!("Görev hatası: {e}"),
+        }),
+    }
+
+    let all_ok = steps.iter().all(|s| s.ok);
+    let status = build_status(&app, &state).await;
+    rebuild_tray_menu(&app, false, None);
+    let _ = app.emit("status-changed", &status);
+
+    state.push_log(
+        &app,
+        if all_ok { "success" } else { "warn" },
+        "Acil Kurtarma",
+        if all_ok {
+            "Acil Ağ Kurtarma tamamlandı: tüm servisler, WinDivert, adaptör DNS ve önbellek sıfırlandı."
+        } else {
+            "Acil Ağ Kurtarma kısmen tamamlandı; ayrıntılar için kurtarma adımlarını inceleyin."
+        },
+    );
+
+    Ok(EmergencyRecoveryReport { all_ok, steps })
 }
 
 #[tauri::command]
@@ -1250,11 +1630,14 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             }
         });
 
-    if let Some(icon) = app.default_window_icon() {
+    if let Some(icon) = tray_icons::icon_for_state(TrayVisualState::Inactive) {
+        builder = builder.icon(icon);
+    } else if let Some(icon) = app.default_window_icon() {
         builder = builder.icon(icon.clone());
     }
 
     builder.build(app)?;
+    LAST_TRAY_VISUAL.store(0, Ordering::SeqCst);
     rebuild_tray_menu(app, false, None);
     Ok(())
 }
@@ -1326,6 +1709,17 @@ pub fn run() {
                         let _ = start_instant_internal(&app_handle, &st, &profile_id, false).await;
                     }
                 });
+            } else {
+                // Sync dynamic tray icon immediately if Windows Service is already running
+                let app_handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let svc = tokio::task::spawn_blocking(system::query_service_status)
+                        .await
+                        .unwrap_or_default();
+                    if svc.running {
+                        rebuild_tray_menu(&app_handle, true, Some("Windows Servisi"));
+                    }
+                });
             }
 
             Ok(())
@@ -1378,7 +1772,13 @@ pub fn run() {
             apply_adapter_dns,
             reset_adapter_dns,
             flush_dns,
+            get_doh_status,
+            apply_adapter_dns_doh,
+            disable_adapter_doh,
             get_diagnostics,
+            get_defender_exclusion_status,
+            set_defender_exclusion,
+            emergency_network_recovery,
             fetch_github_releases,
             check_for_updates,
             download_and_install_update,

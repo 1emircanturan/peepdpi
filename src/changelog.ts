@@ -1,11 +1,27 @@
 import type { GithubRelease } from "./types";
 
-export const APP_VERSION = "1.0.3";
+export const APP_VERSION = "1.0.4";
 export const GITHUB_REPO_SLUG = "1emircanturan/peepdpi";
 export const GITHUB_REPO_URL = `https://github.com/${GITHUB_REPO_SLUG}`;
 export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases`;
 
 export const FALLBACK_RELEASES: GithubRelease[] = [
+  {
+    tagName: "v1.0.4",
+    name: "peepDPI v1.0.4 — Şifreli DNS (DoH), İlk Kurulum Sihirbazı, Acil Kurtarma & Dinamik Tepsi İkonu",
+    body: [
+      "### Yenilikler",
+      "- **Windows 11 Şifreli DNS (DNS-over-HTTPS) Desteği:** Adaptör DNS sayfasında Cloudflare, Google, AdGuard ve Quad9 için tek tıkla yerleşik Windows DoH şifrelemesi ve aktif DoH durum rozeti eklendi.",
+      "- **Çoklu Hedef & Özel Profil Destekli Akıllı Test:** Otomatik Profil Testi artık birden fazla siteyi (Discord, Roblox, Pastebin, YouTube, GitHub veya özel adresler) paralel yoklayıp özel profillerinizi de dahil ederek en yüksek skorlu profili bulur.",
+      "- **3 Adımlı İlk Kurulum Sihirbazı:** Yeni kurulumlarda ortam kontrolü, çoklu hedef profil testi ve isteğe bağlı başlangıç/DoH ayarlarıyla 1 dakikada bağlantı rehberi (Ayarlar'dan istenildiği zaman tekrar açılabilir).",
+      "- **Windows Defender Dışlama Yardımcısı & Tek Tıkla Acil Ağ Kurtarma:** Tanı ekranına kullanıcı onaylı Defender klasör dışlama yönetimi ve Anlık Mod + Servis + WinDivert + DoH + Adaptör DNS + Önbelleği sıfırlayan 5 adımlı kurtarma aracı eklendi.",
+      "- **Dinamik Sistem Tepsisi İkonu:** Sistem tepsisi ikonu bağlı, pasif ve test durumlarına göre monokrom durum rozetiyle canlı olarak değişir.",
+    ].join("\n"),
+    publishedAt: "2026-12-02T19:30:00Z",
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.4`,
+    prerelease: false,
+    assets: [],
+  },
   {
     tagName: "v1.0.3",
     name: "peepDPI v1.0.3 — Telemetrisiz Hata Bildir Menüsü, Güvenlik Politikası & Wiki",

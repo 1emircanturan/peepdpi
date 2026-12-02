@@ -7,6 +7,7 @@ import { BugReportView } from "./components/BugReportView";
 import { ChangelogView } from "./components/ChangelogView";
 import { DashboardView } from "./components/DashboardView";
 import { DiagnosticsLogsView } from "./components/DiagnosticsLogsView";
+import { OnboardingModal } from "./components/OnboardingModal";
 import { ProfilesView } from "./components/ProfilesView";
 import { SettingsView } from "./components/SettingsView";
 import { Sidebar } from "./components/Sidebar";
@@ -16,8 +17,11 @@ import type {
   AppStatus,
   ConnectionProbeResult,
   CustomProfile,
+  DefenderExclusionStatus,
   DiagnosticsReport,
   DnsPreset,
+  DohStatus,
+  EmergencyRecoveryReport,
   GithubRelease,
   LogEntry,
   NetworkAdapterInfo,
@@ -50,6 +54,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   autoConnectOnLaunch: false,
   startMinimizedToTray: false,
   watchdogEnabled: true,
+  onboardingCompleted: true,
 };
 
 interface Toast {
@@ -74,6 +79,10 @@ function mergeSettings(raw: Partial<AppSettings>): AppSettings {
     startMinimizedToTray: Boolean(raw.startMinimizedToTray),
     watchdogEnabled:
       typeof raw.watchdogEnabled === "boolean" ? raw.watchdogEnabled : true,
+    onboardingCompleted:
+      typeof raw.onboardingCompleted === "boolean"
+        ? raw.onboardingCompleted
+        : false,
   };
 }
 
@@ -96,11 +105,20 @@ export default function App() {
 
   const [adapters, setAdapters] = useState<NetworkAdapterInfo[]>([]);
   const [adaptersLoading, setAdaptersLoading] = useState(false);
+  const [dohStatus, setDohStatus] = useState<DohStatus | null>(null);
 
   const [diagnostics, setDiagnostics] = useState<DiagnosticsReport | null>(
     null
   );
   const [diagLoading, setDiagLoading] = useState(false);
+  const [defenderStatus, setDefenderStatus] =
+    useState<DefenderExclusionStatus | null>(null);
+  const [defenderBusy, setDefenderBusy] = useState(false);
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [recoveryReport, setRecoveryReport] =
+    useState<EmergencyRecoveryReport | null>(null);
+
+  const [showOnboarding, setShowOnboarding] = useState(false);
 
   // GitHub Releases & Updater state
   const [releases, setReleases] = useState<GithubRelease[]>([]);
@@ -180,8 +198,12 @@ export default function App() {
   const refreshAdapters = useCallback(async () => {
     setAdaptersLoading(true);
     try {
-      const list = await api.getNetworkAdapters();
+      const [list, doh] = await Promise.all([
+        api.getNetworkAdapters(),
+        api.getDohStatus().catch(() => null),
+      ]);
       setAdapters(list);
+      if (doh) setDohStatus(doh);
     } catch (e) {
       showToast("error", String(e));
     } finally {
@@ -192,8 +214,12 @@ export default function App() {
   const refreshDiagnostics = useCallback(async () => {
     setDiagLoading(true);
     try {
-      const rep = await api.getDiagnostics();
+      const [rep, def] = await Promise.all([
+        api.getDiagnostics(),
+        api.getDefenderExclusionStatus().catch(() => null),
+      ]);
       setDiagnostics(rep);
+      if (def) setDefenderStatus(def);
     } catch (e) {
       showToast("error", String(e));
     } finally {
@@ -305,6 +331,9 @@ export default function App() {
         const merged = mergeSettings(savedSettings);
         setSettings(merged);
         autoCheck = merged.autoCheckUpdates;
+        if (!merged.onboardingCompleted) {
+          setShowOnboarding(true);
+        }
         setStatus(st);
         setLogs(initialLogs);
 
@@ -566,21 +595,25 @@ export default function App() {
   );
 
   const handleStartAutoTest = useCallback(
-    async (url: string) => {
+    async (targetUrls: string[], includeCustomProfiles = true) => {
       setTesting(true);
       setTestResults([]);
-      if (url !== settings.testUrl) {
-        handleUpdateSettings({ ...settings, testUrl: url });
+      const primaryUrl = targetUrls[0];
+      if (primaryUrl && primaryUrl !== settings.testUrl) {
+        handleUpdateSettings({ ...settings, testUrl: primaryUrl });
       }
       try {
-        const res = await api.runAutoProfileTest(url);
+        const res = await api.runAutoProfileTest(
+          targetUrls,
+          includeCustomProfiles
+        );
         setTestResults(res);
         const working = res.filter((r) => r.status === "success").length;
         showToast(
           working > 0 ? "success" : "error",
           working > 0
             ? `Test tamamlandı: ${working} çalışan profil bulundu.`
-            : "Test tamamlandı: Hiçbir profil hedefe ulaşamadı."
+            : "Test tamamlandı: Hiçbir profil hedeflere ulaşamadı."
         );
       } catch (e) {
         showToast("error", String(e));
@@ -630,6 +663,151 @@ export default function App() {
       showToast("error", String(e));
     }
   }, [showToast]);
+
+  const handleApplyAdapterDoh = useCallback(
+    async (
+      adapterName: string,
+      providerId: string,
+      allowFallback: boolean
+    ) => {
+      try {
+        const msg = await api.applyAdapterDnsDoh(
+          adapterName,
+          providerId,
+          allowFallback
+        );
+        showToast("success", msg);
+        await refreshAdapters();
+      } catch (e) {
+        showToast("error", String(e));
+      }
+    },
+    [refreshAdapters, showToast]
+  );
+
+  const handleDisableAdapterDoh = useCallback(
+    async (providerId?: string | null) => {
+      try {
+        const msg = await api.disableAdapterDoh(providerId);
+        showToast("success", msg);
+        await refreshAdapters();
+      } catch (e) {
+        showToast("error", String(e));
+      }
+    },
+    [refreshAdapters, showToast]
+  );
+
+  const handleToggleDefenderExclusion = useCallback(
+    async (add: boolean) => {
+      setDefenderBusy(true);
+      try {
+        const updated = await api.setDefenderExclusion(add);
+        setDefenderStatus(updated);
+        showToast(
+          "success",
+          add
+            ? "peepDPI motor klasörü Windows Defender dışlama listesine eklendi."
+            : "peepDPI motor klasörü Windows Defender dışlama listesinden kaldırıldı."
+        );
+      } catch (e) {
+        showToast("error", String(e));
+      } finally {
+        setDefenderBusy(false);
+      }
+    },
+    [showToast]
+  );
+
+  const handleRunEmergencyRecovery = useCallback(async () => {
+    setRecoveryBusy(true);
+    try {
+      const report = await api.emergencyNetworkRecovery();
+      setRecoveryReport(report);
+      showToast(
+        report.allOk ? "success" : "error",
+        report.allOk
+          ? "Acil Ağ Kurtarma tamamlandı: tüm servisler ve DNS ayarları sıfırlandı."
+          : "Acil Ağ Kurtarma kısmen tamamlandı; adımları kontrol edin."
+      );
+      await Promise.all([
+        refreshStatus(),
+        refreshAdapters(),
+        refreshDiagnostics(),
+      ]);
+    } catch (e) {
+      showToast("error", String(e));
+    } finally {
+      setRecoveryBusy(false);
+    }
+  }, [refreshAdapters, refreshDiagnostics, refreshStatus, showToast]);
+
+  const handleCompleteOnboarding = useCallback(
+    async (options: {
+      selectedProfileId: string;
+      enableAutostart: boolean;
+      autoConnectOnLaunch: boolean;
+      dohProviderId: string | null;
+      connectNow: boolean;
+    }) => {
+      const nextSettings: AppSettings = {
+        ...settings,
+        selectedProfileId: options.selectedProfileId,
+        autoConnectOnLaunch: options.autoConnectOnLaunch,
+        onboardingCompleted: true,
+      };
+      await handleUpdateSettings(nextSettings);
+
+      if (status?.isAdmin) {
+        if (options.enableAutostart !== status.autostartEnabled) {
+          try {
+            const st = await api.setAutostartEnabled(options.enableAutostart);
+            setStatus(st);
+          } catch (e) {
+            showToast("error", String(e));
+          }
+        }
+        if (options.dohProviderId && adapters[0]) {
+          try {
+            await api.applyAdapterDnsDoh(
+              adapters[0].name,
+              options.dohProviderId,
+              true
+            );
+            await refreshAdapters();
+          } catch (e) {
+            showToast("error", String(e));
+          }
+        }
+      }
+
+      setShowOnboarding(false);
+
+      if (options.connectNow && status?.isAdmin) {
+        setBusy(true);
+        try {
+          const st = await api.startInstant(options.selectedProfileId);
+          setStatus(st);
+          setActiveTab("dashboard");
+          showToast("success", "Kurulum tamamlandı ve peepDPI bağlandı!");
+        } catch (e) {
+          showToast("error", String(e));
+        } finally {
+          setBusy(false);
+        }
+      } else {
+        showToast("success", "İlk kurulum tercihleri kaydedildi.");
+      }
+    },
+    [adapters, handleUpdateSettings, refreshAdapters, settings, showToast, status]
+  );
+
+  const handleDismissOnboarding = useCallback(async () => {
+    setShowOnboarding(false);
+    if (!settings.onboardingCompleted) {
+      await handleUpdateSettings({ ...settings, onboardingCompleted: true });
+    }
+  }, [handleUpdateSettings, settings]);
 
   const handleClearLogs = useCallback(async () => {
     await api.clearLogs();
@@ -760,6 +938,7 @@ export default function App() {
               testing={testing}
               isAdmin={Boolean(status?.isAdmin)}
               defaultUrl={settings.testUrl}
+              customProfileCount={settings.customProfiles.length}
               results={testResults}
               onStartTest={handleStartAutoTest}
               onCancelTest={handleCancelAutoTest}
@@ -770,24 +949,34 @@ export default function App() {
           {activeTab === "adapter-dns" && (
             <AdapterDnsView
               adapters={adapters}
+              dohStatus={dohStatus}
               loading={adaptersLoading}
               isAdmin={Boolean(status?.isAdmin)}
               onRefresh={refreshAdapters}
               onApplyDns={handleApplyAdapterDns}
               onResetDhcp={handleResetAdapterDns}
               onFlushDns={handleFlushDns}
+              onApplyDoh={handleApplyAdapterDoh}
+              onDisableDoh={handleDisableAdapterDoh}
             />
           )}
 
           {activeTab === "diagnostics" && (
             <DiagnosticsLogsView
+              isAdmin={Boolean(status?.isAdmin)}
               diagnostics={diagnostics}
               diagLoading={diagLoading}
+              defenderStatus={defenderStatus}
+              defenderBusy={defenderBusy}
+              recoveryBusy={recoveryBusy}
+              recoveryReport={recoveryReport}
               logs={logs}
               onRunDiagnostics={refreshDiagnostics}
               onClearLogs={handleClearLogs}
               onRelaunchAdmin={handleRelaunchAdmin}
               onCleanWinDivert={handleRemoveService}
+              onToggleDefenderExclusion={handleToggleDefenderExclusion}
+              onRunEmergencyRecovery={handleRunEmergencyRecovery}
               onOpenBugReport={() => setActiveTab("bug-report")}
             />
           )}
@@ -830,8 +1019,29 @@ export default function App() {
               onOpenExternal={handleOpenExternal}
               onRelaunchAdmin={handleRelaunchAdmin}
               onNavigate={setActiveTab}
+              onOpenOnboarding={() => setShowOnboarding(true)}
             />
           )}
+
+          {/* First-Run Setup Wizard */}
+          <OnboardingModal
+            open={showOnboarding}
+            settings={settings}
+            status={status}
+            profiles={profiles}
+            adapters={adapters}
+            dohStatus={dohStatus}
+            testing={testing}
+            testResults={testResults}
+            onChangeTheme={(theme) =>
+              handleUpdateSettings({ ...settings, theme })
+            }
+            onRelaunchAdmin={handleRelaunchAdmin}
+            onStartQuickTest={(urls) => handleStartAutoTest(urls, true)}
+            onCancelTest={handleCancelAutoTest}
+            onComplete={handleCompleteOnboarding}
+            onDismiss={handleDismissOnboarding}
+          />
 
           {/* Floating Monochrome Toast */}
           {toast && (

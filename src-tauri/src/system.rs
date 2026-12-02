@@ -1,5 +1,6 @@
 use crate::models::{
-    ConnectionProbeResult, DiagnosticCheck, DiagnosticsReport, NetworkAdapterInfo, ServiceStatus,
+    ConnectionProbeResult, DefenderExclusionStatus, DiagnosticCheck, DiagnosticsReport,
+    DohProviderInfo, DohServerEntry, DohStatus, NetworkAdapterInfo, ServiceStatus,
 };
 use chrono::Local;
 use std::fs;
@@ -833,5 +834,418 @@ $wdProcs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Proce
         kaspersky_detected,
         windivert_processes,
         binary_dir: bin_dir.map(|p| p.display().to_string()),
+    }
+}
+
+pub fn get_doh_providers() -> Vec<DohProviderInfo> {
+    vec![
+        DohProviderInfo {
+            id: "cloudflare".into(),
+            name: "Cloudflare DoH".into(),
+            primary: "1.1.1.1".into(),
+            secondary: "1.0.0.1".into(),
+            doh_template: "https://cloudflare-dns.com/dns-query".into(),
+            tag: "En Hızlı".into(),
+        },
+        DohProviderInfo {
+            id: "google".into(),
+            name: "Google DoH".into(),
+            primary: "8.8.8.8".into(),
+            secondary: "8.8.4.4".into(),
+            doh_template: "https://dns.google/dns-query".into(),
+            tag: "Kararlı".into(),
+        },
+        DohProviderInfo {
+            id: "adguard".into(),
+            name: "AdGuard DoH".into(),
+            primary: "94.140.14.14".into(),
+            secondary: "94.140.15.15".into(),
+            doh_template: "https://dns.adguard-dns.com/dns-query".into(),
+            tag: "Reklam Engelli".into(),
+        },
+        DohProviderInfo {
+            id: "quad9".into(),
+            name: "Quad9 DoH".into(),
+            primary: "9.9.9.9".into(),
+            secondary: "149.112.112.112".into(),
+            doh_template: "https://dns.quad9.net/dns-query".into(),
+            tag: "Güvenlik Odaklı".into(),
+        },
+    ]
+}
+
+pub fn get_doh_status() -> DohStatus {
+    let providers = get_doh_providers();
+    let script = r#"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$build = 0
+try {
+    $build = [int](Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -Name CurrentBuildNumber -ErrorAction Stop).CurrentBuildNumber
+} catch {}
+$cmd = Get-Command Get-DnsClientDohServerAddress -ErrorAction SilentlyContinue
+$servers = @()
+if ($cmd) {
+    try {
+        $raw = Get-DnsClientDohServerAddress -ErrorAction SilentlyContinue
+        foreach ($item in $raw) {
+            if ($item -and $item.ServerAddress) {
+                $servers += [PSCustomObject]@{
+                    serverAddress = [string]$item.ServerAddress
+                    dohTemplate = [string]$item.DohTemplate
+                    autoUpgrade = [bool]$item.AutoUpgrade
+                    allowFallbackToUdp = [bool]$item.AllowFallbackToUdp
+                }
+            }
+        }
+    } catch {}
+}
+[PSCustomObject]@{
+    build = $build
+    supported = ([bool]$cmd) -and ($build -ge 22000)
+    servers = $servers
+} | ConvertTo-Json -Compress -Depth 4
+"#;
+
+    let mut supported = false;
+    let mut os_build: u32 = 0;
+    let mut configured_servers: Vec<DohServerEntry> = Vec::new();
+
+    if let Ok(out) = hidden_command("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .output()
+    {
+        let raw = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+            os_build = val.get("build").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+            supported = val
+                .get("supported")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+
+            if let Some(arr) = val.get("servers").and_then(|v| v.as_array()) {
+                for item in arr {
+                    if let Ok(entry) = serde_json::from_value::<DohServerEntry>(item.clone()) {
+                        configured_servers.push(entry);
+                    }
+                }
+            } else if let Some(obj) = val.get("servers").and_then(|v| v.as_object()) {
+                if let Ok(entry) =
+                    serde_json::from_value::<DohServerEntry>(serde_json::Value::Object(obj.clone()))
+                {
+                    configured_servers.push(entry);
+                }
+            }
+        }
+    }
+
+    let note = if supported {
+        "Windows 11 yerleşik DNS-over-HTTPS (DoH) şifrelemesi destekleniyor. Seçili sağlayıcıda DNS sorgularınız HTTPS üzerinden şifrelenir.".into()
+    } else if os_build > 0 {
+        format!(
+            "Yerleşik Windows DoH desteği Windows 11 (Derleme 22000+) gerektirir (mevcut derleme: {os_build}). Standart DNS ayarları ve dahili DNS yönlendirmesini kullanabilirsiniz."
+        )
+    } else {
+        "Windows DoH durumu okunamadı. Standart DNS ayarlarını kullanabilirsiniz.".into()
+    };
+
+    DohStatus {
+        supported,
+        os_build,
+        configured_servers,
+        providers,
+        note,
+    }
+}
+
+pub fn apply_adapter_dns_doh(
+    adapter_name: &str,
+    provider_id: &str,
+    allow_fallback: bool,
+) -> Result<String, String> {
+    let provider = get_doh_providers()
+        .into_iter()
+        .find(|p| p.id == provider_id)
+        .ok_or_else(|| format!("Geçersiz DoH sağlayıcısı: {provider_id}"))?;
+
+    let status = get_doh_status();
+    if !status.supported {
+        return Err(
+            "Yerleşik Windows DNS-over-HTTPS (DoH) desteği yalnızca Windows 11 (22000+) sürümlerinde kullanılabilir."
+                .into(),
+        );
+    }
+
+    let servers_joined = format!("{},{}", provider.primary, provider.secondary);
+    let script = r#"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$ErrorActionPreference = 'Stop'
+$iface = $env:PEEP_IFACE
+$servers = $env:PEEP_SERVERS -split ','
+$tpl = $env:PEEP_TPL
+$fb = ($env:PEEP_FALLBACK -eq 'true')
+
+Set-DnsClientServerAddress -InterfaceAlias $iface -ServerAddresses $servers -ErrorAction Stop
+
+foreach ($ip in $servers) {
+    $existing = Get-DnsClientDohServerAddress -ServerAddress $ip -ErrorAction SilentlyContinue
+    if ($existing) {
+        Set-DnsClientDohServerAddress -ServerAddress $ip -DohTemplate $tpl -AutoUpgrade $true -AllowFallbackToUdp $fb -ErrorAction Stop
+    } else {
+        Add-DnsClientDohServerAddress -ServerAddress $ip -DohTemplate $tpl -AutoUpgrade $true -AllowFallbackToUdp $fb -ErrorAction Stop
+    }
+}
+"#;
+
+    let out = hidden_command("powershell.exe")
+        .env("PEEP_IFACE", adapter_name)
+        .env("PEEP_SERVERS", &servers_joined)
+        .env("PEEP_TPL", &provider.doh_template)
+        .env("PEEP_FALLBACK", if allow_fallback { "true" } else { "false" })
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .output()
+        .map_err(|e| format!("DoH ayarlanamadı: {e}"))?;
+
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(format!(
+            "Şifreli DNS (DoH) etkinleştirilemedi (Yönetici yetkisi gerekir): {err}"
+        ));
+    }
+
+    let _ = flush_dns_cache();
+    Ok(format!(
+        "'{adapter_name}' adaptörü için {} ({} / {}) şifreli DNS (DoH) etkinleştirildi.",
+        provider.name, provider.primary, provider.secondary
+    ))
+}
+
+pub fn disable_doh_servers(provider_id: Option<&str>) -> Result<String, String> {
+    let providers = get_doh_providers();
+    let targets: Vec<String> = if let Some(pid) = provider_id {
+        let p = providers
+            .into_iter()
+            .find(|x| x.id == pid)
+            .ok_or_else(|| format!("Geçersiz DoH sağlayıcısı: {pid}"))?;
+        vec![p.primary, p.secondary]
+    } else {
+        providers
+            .into_iter()
+            .flat_map(|p| vec![p.primary, p.secondary])
+            .collect()
+    };
+
+    let targets_joined = targets.join(",");
+    let script = r#"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$cmd = Get-Command Set-DnsClientDohServerAddress -ErrorAction SilentlyContinue
+if (-not $cmd) { exit 0 }
+$servers = $env:PEEP_SERVERS -split ','
+foreach ($ip in $servers) {
+    try {
+        $existing = Get-DnsClientDohServerAddress -ServerAddress $ip -ErrorAction SilentlyContinue
+        if ($existing) {
+            Set-DnsClientDohServerAddress -ServerAddress $ip -AutoUpgrade $false -AllowFallbackToUdp $true -ErrorAction SilentlyContinue
+        }
+    } catch {}
+}
+"#;
+
+    let out = hidden_command("powershell.exe")
+        .env("PEEP_SERVERS", &targets_joined)
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .output()
+        .map_err(|e| format!("DoH kapatılamadı: {e}"))?;
+
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(format!("DoH şifrelemesi kapatılamadı: {err}"));
+    }
+
+    let _ = flush_dns_cache();
+    Ok("Şifreli DNS (DoH) otomatik yükseltmesi kapatıldı.".into())
+}
+
+pub fn reset_all_active_adapters_dhcp() -> Result<Vec<String>, String> {
+    let adapters = list_network_adapters()?;
+    let mut notes = Vec::new();
+    for adapter in adapters {
+        if adapter.is_dhcp_dns {
+            notes.push(format!("'{}' zaten Otomatik (DHCP) modunda.", adapter.name));
+        } else {
+            reset_adapter_dns_dhcp(&adapter.name)?;
+            notes.push(format!("'{}' DNS ayarı DHCP olarak sıfırlandı.", adapter.name));
+        }
+    }
+    if notes.is_empty() {
+        notes.push("Sıfırlanacak aktif ağ adaptörü bulunamadı.".into());
+    }
+    Ok(notes)
+}
+
+fn normalize_win_path(p: &str) -> String {
+    p.trim()
+        .replace('/', "\\")
+        .trim_end_matches('\\')
+        .to_lowercase()
+}
+
+pub fn get_defender_exclusion_status(
+    binary_dir: Option<&Path>,
+    is_admin: bool,
+) -> DefenderExclusionStatus {
+    let bin_str = binary_dir.map(|p| p.display().to_string());
+    let Some(dir) = binary_dir else {
+        return DefenderExclusionStatus {
+            available: false,
+            binary_dir: None,
+            is_excluded: false,
+            detail: "Çekirdek motor klasörü (goodbyedpi.exe) bulunamadı. Windows Defender dosyaları karantinaya almış olabilir.".into(),
+        };
+    };
+
+    if !is_admin {
+        return DefenderExclusionStatus {
+            available: false,
+            binary_dir: bin_str,
+            is_excluded: false,
+            detail: "Windows Defender dışlama listesini kontrol etmek ve düzenlemek için Yönetici yetkisi gereklidir.".into(),
+        };
+    }
+
+    let script = r#"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$svc = Get-Service -Name WinDefend -ErrorAction SilentlyContinue
+if (-not $svc) {
+    [PSCustomObject]@{ available = $false; paths = @(); err = 'Windows Defender servisi bulunamadı.' } | ConvertTo-Json -Compress
+    exit 0
+}
+try {
+    $pref = Get-MpPreference -ErrorAction Stop
+    $paths = @()
+    if ($pref.ExclusionPath) { $paths = @($pref.ExclusionPath | ForEach-Object { [string]$_ }) }
+    [PSCustomObject]@{ available = $true; paths = $paths; err = '' } | ConvertTo-Json -Compress -Depth 3
+} catch {
+    [PSCustomObject]@{ available = $false; paths = @(); err = $_.Exception.Message } | ConvertTo-Json -Compress
+}
+"#;
+
+    let out = match hidden_command("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .output()
+    {
+        Ok(o) => o,
+        Err(e) => {
+            return DefenderExclusionStatus {
+                available: false,
+                binary_dir: bin_str,
+                is_excluded: false,
+                detail: format!("Windows Defender durumu okunamadı: {e}"),
+            };
+        }
+    };
+
+    let raw = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    let parsed = match serde_json::from_str::<serde_json::Value>(&raw) {
+        Ok(v) => v,
+        Err(_) => {
+            return DefenderExclusionStatus {
+                available: false,
+                binary_dir: bin_str,
+                is_excluded: false,
+                detail: "Windows Defender tercihleri okunamadı (üçüncü parti antivirüs aktif olabilir).".into(),
+            };
+        }
+    };
+
+    let available = parsed
+        .get("available")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    if !available {
+        let err_msg = parsed
+            .get("err")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Windows Defender etkin değil veya erişilemiyor.");
+        return DefenderExclusionStatus {
+            available: false,
+            binary_dir: bin_str,
+            is_excluded: false,
+            detail: format!("Defender dışlama yönetimi kullanılamıyor: {err_msg}"),
+        };
+    }
+
+    let mut excl_paths: Vec<String> = Vec::new();
+    if let Some(arr) = parsed.get("paths").and_then(|v| v.as_array()) {
+        excl_paths = arr
+            .iter()
+            .filter_map(|v| v.as_str().map(String::from))
+            .collect();
+    } else if let Some(s) = parsed.get("paths").and_then(|v| v.as_str()) {
+        excl_paths.push(s.to_string());
+    }
+
+    let target_norm = normalize_win_path(&dir.display().to_string());
+    let is_excluded = excl_paths.iter().any(|p| {
+        let norm = normalize_win_path(p);
+        !norm.is_empty()
+            && (target_norm == norm || target_norm.starts_with(&format!("{norm}\\")))
+    });
+
+    let detail = if is_excluded {
+        "peepDPI motor klasörü Windows Defender dışlama listesinde yer alıyor; yanlış pozitif karantina riski düşük.".into()
+    } else {
+        "peepDPI motor klasörü henüz Windows Defender dışlama listesinde değil. WinDivert karantina uyarısı yaşıyorsanız tek tıkla ekleyebilirsiniz.".into()
+    };
+
+    DefenderExclusionStatus {
+        available: true,
+        binary_dir: bin_str,
+        is_excluded,
+        detail,
+    }
+}
+
+pub fn set_defender_exclusion(binary_dir: &Path, add: bool) -> Result<String, String> {
+    if !has_required_binaries(binary_dir) {
+        return Err(
+            "Güvenlik doğrulaması başarısız: yalnızca geçerli peepDPI çekirdek klasörü için dışlama yapılabilir."
+                .into(),
+        );
+    }
+
+    let dir_str = binary_dir.display().to_string();
+    let script = if add {
+        r#"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-MpPreference -ExclusionPath $env:PEEP_EXCL_PATH -ErrorAction Stop
+"#
+    } else {
+        r#"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Remove-MpPreference -ExclusionPath $env:PEEP_EXCL_PATH -ErrorAction Stop
+"#
+    };
+
+    let out = hidden_command("powershell.exe")
+        .env("PEEP_EXCL_PATH", &dir_str)
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .output()
+        .map_err(|e| format!("Windows Defender komutu çalıştırılamadı: {e}"))?;
+
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(format!(
+            "Windows Defender dışlama güncellenemedi (Kurcalamaya Karşı Koruma veya Yönetici yetkisi kontrol edin): {err}"
+        ));
+    }
+
+    if add {
+        Ok(format!(
+            "Windows Defender dışlama listesine eklendi: {dir_str}"
+        ))
+    } else {
+        Ok(format!(
+            "Windows Defender dışlama listesinden kaldırıldı: {dir_str}"
+        ))
     }
 }

@@ -12,11 +12,26 @@ Resmi kurulum dosyalarını **yalnızca** [GitHub Releases](https://github.com/1
 
 ---
 
-## 2. İki Çalışma Modu
+## 2. İlk Kurulum Sihirbazı
+
+Yeni bir kurulumda peepDPI'yı ilk kez açtığınızda **3 adımlı İlk Kurulum Sihirbazı** otomatik olarak karşılar:
+1. **Ortam & Tema:** Yönetici yetkisi durumunu kontrol eder ve Koyu / Açık / Sistem temasını seçmenizi sağlar.
+2. **Akıllı Profil Seçimi:** İsterseniz tek tıkla Discord, Roblox ve Pastebin üzerinde çoklu hedef testi çalıştırarak ISS'nizde en hızlı çalışan profili bulur, isterseniz listeden manuel seçim yapabilirsiniz.
+3. **Başlangıç, Şifreli DNS & Bağlan:** İsteğe bağlı UAC'siz otomatik başlatma ve Windows 11'de Şifreli DNS (DoH) tercihiyle tek tıkla bağlantı kurar.
+
+> Sihirbazı istediğiniz zaman **Ayarlar → Genel & Test → Sihirbazı Aç** butonundan tekrar başlatabilirsiniz.
+
+---
+
+## 3. İki Çalışma Modu ve Dinamik Tepsi İkonu
 
 ### Anlık Mod (Varsayılan)
 - Arka planda gizli bir süreç olarak çalışır; siyah CMD penceresi açmaz.
-- Pencereyi kapattığınızda uygulama **Sistem Tepsisi**ne küçülür; sağ tık menüsünden anlık durumu görebilir, pencereyi açmadan profil değiştirebilirsiniz.
+- Pencereyi kapattığınızda uygulama **Sistem Tepsisi**ne küçülür; tepsi ikonu canlı olarak durum değiştirir:
+  - **Bağlı (Aktif):** Yüksek kontrastlı logo + sağ altta parlak beyaz dolu nokta rozeti.
+  - **Pasif (Bağlı Değil):** Sönükleştirilmiş monokrom logo + boş gri halka rozeti.
+  - **Test Sürüyor:** Beyaz halka ve merkez nokta göstergesi.
+- Sağ tık menüsünden anlık durumu görebilir, pencereyi açmadan profil değiştirebilirsiniz.
 - **Watchdog:** Motor beklenmedik şekilde kapanırsa otomatik olarak yeniden başlatır (en fazla 5 deneme).
 - **UAC'siz Başlangıç:** **Ayarlar → Başlangıç & Watchdog** altından Windows Görev Zamanlayıcı ile bilgisayar açıldığında UAC onayı istemeden tepside sessiz başlama ve otomatik bağlanma etkinleştirilebilir.
 
@@ -27,7 +42,7 @@ Resmi kurulum dosyalarını **yalnızca** [GitHub Releases](https://github.com/1
 
 ---
 
-## 3. Silmeden Yerinde Güncelleme
+## 4. Silmeden Yerinde Güncelleme
 
 - Yeni bir sürüm yayımlandığında peepDPI uygulama içinde bildirim gösterir.
 - **Güncelle ve Yeniden Başlat** butonuna tıkladığınızda:

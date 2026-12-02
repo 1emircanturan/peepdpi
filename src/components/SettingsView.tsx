@@ -45,6 +45,7 @@ interface SettingsViewProps {
   onOpenExternal: (url: string) => void;
   onRelaunchAdmin: () => void;
   onNavigate: (tab: TabId) => void;
+  onOpenOnboarding: () => void;
 }
 
 type SettingsSubTab = "appearance" | "automation" | "general" | "updates";
@@ -127,6 +128,7 @@ export function SettingsView({
   onOpenExternal,
   onRelaunchAdmin,
   onNavigate,
+  onOpenOnboarding,
 }: SettingsViewProps) {
   const [subTab, setSubTab] = useState<SettingsSubTab>("appearance");
   const [testUrlDraft, setTestUrlDraft] = useState(
@@ -473,6 +475,26 @@ export function SettingsView({
                 {savedUrl ? "Kaydedildi" : "Kaydet"}
               </button>
             </div>
+          </div>
+
+          {/* Onboarding Wizard Re-open */}
+          <div className="p-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
+                İlk Kurulum Sihirbazı
+              </h4>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                3 adımlı rehberle ISS&apos;nize en uygun profili yeniden test
+                edip başlangıç ve DoH tercihlerinizi yapılandırabilirsiniz.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenOnboarding}
+              className="px-3.5 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-950 dark:text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
+            >
+              Sihirbazı Aç
+            </button>
           </div>
 
           {/* Binary Directory */}

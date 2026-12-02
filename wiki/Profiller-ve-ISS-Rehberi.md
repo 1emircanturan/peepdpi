@@ -16,7 +16,7 @@ peepDPI, Türkiye'deki internet servis sağlayıcıları için optimize edilmiş
 | **Alternatif 5 (Superonline Agresif)** | `-5 --set-ttl 3 --wrong-checksum --fake-gen 5` | Açık | Sıkı DPI uygulayan Superonline hatları için |
 | **Alternatif 6 (Superonline DNS'siz)** | `-5 --set-ttl 3 --wrong-checksum` | Kapalı | Superonline'da Adaptör DNS (1.1.1.1) ile birlikte kullanım için |
 
-> **İpucu:** Hangi profilin hattınızda en hızlı çalıştığını tek tıkla bulmak için sol menüdeki **Otomatik Test** sekmesini kullanın. peepDPI tüm profilleri sırayla deneyip hedef adrese (varsayılan `https://discord.com`) ulaşan en hızlı profili bulur.
+> **İpucu (Akıllı Çoklu Hedef Testi):** Hangi profilin hattınızda en iyi çalıştığını tek tıkla bulmak için sol menüdeki **Otomatik Test** sekmesini kullanın. Birden fazla siteyi (Discord, Roblox, Pastebin, YouTube, GitHub veya kendi adreslerinizi) aynı anda seçip özel profillerinizi de teste dahil edebilir; her profilin geçen hedef sayısını ve ortalama gecikmesini (ms) anlık görebilirsiniz.
 
 ---
 

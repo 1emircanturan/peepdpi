@@ -42,6 +42,7 @@ Raporunuzda mümkünse şu bilgileri paylaşın:
 - **İsteğe Bağlı Hata Bildirimi:** Uygulama içi **Hata Bildir** menüsü hiçbir veriyi arka planda göndermez; yalnızca kullanıcının açık onayıyla, ön izlemeli olarak GitHub üzerinde açılır. Sistem tanısı ve hata logları varsayılan olarak kapalıdır ve Windows kullanıcı adı yolları (`C:\Users\<USER>`) otomatik olarak anonimleştirilir.
 - **SHA-256 Doğrulamalı Güncellemeler:** Uygulama içi güncelleyici yalnızca resmi `https://github.com/1emircanturan/peepdpi/releases/download/` kaynağını kabul eder ve indirilen kurulum paketini `SHA256SUMS.txt` ile doğrulamadan çalıştırmaz.
 - **Girdi Doğrulama ve Komut Güvenliği:** Özel profil parametreleri ve alan adı (`--blacklist`) girdileri komut enjeksiyonu ve tehlikeli karakterlere karşı sıkı biçimde doğrulanır; dış süreçler kabuk araya girmeden doğrudan çalıştırılır.
+- **Onaylı Sistem Değişiklikleri:** Windows Defender dışlama yardımcısı yalnızca doğrulanmış `goodbyedpi.exe` / `WinDivert` çekirdek klasörü üzerinde ve açık kullanıcı onayıyla çalışır; Windows 11 Şifreli DNS (DoH) ve Acil Ağ Kurtarma işlemleri yalnızca kullanıcı tetiklediğinde uygulanır.
 - **Açık Kaynaklı Çekirdek Bileşenler:** Paketle gelen `goodbyedpi.exe` (Apache-2.0) ve `WinDivert` (LGPL-3.0) ikilileri açık kaynaklıdır; lisans ayrıntıları [THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md) dosyasındadır.
 
 ---
