@@ -64,7 +64,84 @@ pub fn is_newer_version(latest: &str, current: &str) -> bool {
     parse_semver(latest) > parse_semver(current)
 }
 
-pub async fn fetch_releases() -> Result<Vec<GithubRelease>, String> {
+fn map_raw_release(r: RawGhRelease) -> GithubRelease {
+    let title = r
+        .name
+        .filter(|n| !n.trim().is_empty())
+        .unwrap_or_else(|| r.tag_name.clone());
+    GithubRelease {
+        tag_name: r.tag_name,
+        name: title,
+        body: r.body.unwrap_or_default(),
+        published_at: r.published_at.unwrap_or_default(),
+        html_url: r.html_url,
+        prerelease: r.prerelease,
+        assets: r
+            .assets
+            .into_iter()
+            .map(|a| ReleaseAsset {
+                name: a.name,
+                download_url: a.browser_download_url,
+                size: a.size,
+                download_count: a.download_count,
+            })
+            .collect(),
+    }
+}
+
+fn merge_latest_into_releases(
+    latest: Option<GithubRelease>,
+    list: Vec<GithubRelease>,
+) -> Vec<GithubRelease> {
+    let mut merged: Vec<GithubRelease> = Vec::with_capacity(list.len() + 1);
+    if let Some(rel) = latest {
+        merged.push(rel);
+    }
+    for item in list {
+        if !merged
+            .iter()
+            .any(|existing| existing.tag_name.eq_ignore_ascii_case(&item.tag_name))
+        {
+            merged.push(item);
+        }
+    }
+    merged
+}
+
+pub async fn fetch_latest_release() -> Result<GithubRelease, String> {
+    let url = format!(
+        "https://api.github.com/repos/{GITHUB_OWNER}/{GITHUB_REPO}/releases/latest"
+    );
+    let client = build_client(15)?;
+    let resp = client
+        .get(&url)
+        .header("Accept", "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28")
+        .send()
+        .await
+        .map_err(|e| format!("GitHub Releases bağlantısı başarısız: {e}"))?;
+
+    if !resp.status().is_success() {
+        let code = resp.status().as_u16();
+        return Err(if code == 403 {
+            "GitHub API istek limiti aşıldı, biraz sonra tekrar deneyin.".into()
+        } else if code == 404 {
+            "Henüz yayımlanmış bir GitHub Release bulunamadı.".into()
+        } else {
+            format!("GitHub API hata döndürdü (HTTP {code}).")
+        });
+    }
+
+    let text = resp
+        .text()
+        .await
+        .map_err(|e| format!("Release yanıtı okunamadı: {e}"))?;
+    let raw: RawGhRelease = serde_json::from_str(&text)
+        .map_err(|e| format!("Release verisi ayrıştırılamadı: {e}"))?;
+    Ok(map_raw_release(raw))
+}
+
+async fn fetch_releases_list_only() -> Result<Vec<GithubRelease>, String> {
     let url = format!(
         "https://api.github.com/repos/{GITHUB_OWNER}/{GITHUB_REPO}/releases?per_page=20"
     );
@@ -96,36 +173,21 @@ pub async fn fetch_releases() -> Result<Vec<GithubRelease>, String> {
     let raw: Vec<RawGhRelease> = serde_json::from_str(&text)
         .map_err(|e| format!("Release verisi ayrıştırılamadı: {e}"))?;
 
-    let releases = raw
+    Ok(raw
         .into_iter()
         .filter(|r| !r.draft)
-        .map(|r| {
-            let title = r
-                .name
-                .filter(|n| !n.trim().is_empty())
-                .unwrap_or_else(|| r.tag_name.clone());
-            GithubRelease {
-                tag_name: r.tag_name,
-                name: title,
-                body: r.body.unwrap_or_default(),
-                published_at: r.published_at.unwrap_or_default(),
-                html_url: r.html_url,
-                prerelease: r.prerelease,
-                assets: r
-                    .assets
-                    .into_iter()
-                    .map(|a| ReleaseAsset {
-                        name: a.name,
-                        download_url: a.browser_download_url,
-                        size: a.size,
-                        download_count: a.download_count,
-                    })
-                    .collect(),
-            }
-        })
-        .collect();
+        .map(map_raw_release)
+        .collect())
+}
 
-    Ok(releases)
+pub async fn fetch_releases() -> Result<Vec<GithubRelease>, String> {
+    let (latest_res, list_res) = tokio::join!(fetch_latest_release(), fetch_releases_list_only());
+    match (latest_res, list_res) {
+        (Ok(latest), Ok(list)) => Ok(merge_latest_into_releases(Some(latest), list)),
+        (Err(_), Ok(list)) => Ok(list),
+        (Ok(latest), Err(_)) => Ok(vec![latest]),
+        (Err(_), Err(e)) => Err(e),
+    }
 }
 
 fn pick_installer_asset(assets: &[ReleaseAsset]) -> Option<&ReleaseAsset> {
@@ -149,12 +211,18 @@ fn pick_checksum_asset(assets: &[ReleaseAsset]) -> Option<&ReleaseAsset> {
 }
 
 pub async fn check_for_updates() -> Result<UpdateCheckResult, String> {
-    let releases = fetch_releases().await?;
-    let latest = releases
-        .iter()
-        .find(|r| !r.prerelease)
-        .or_else(|| releases.first())
-        .ok_or_else(|| "Henüz yayımlanmış sürüm bulunamadı.".to_string())?;
+    let latest = match fetch_latest_release().await {
+        Ok(rel) => rel,
+        Err(_) => {
+            let releases = fetch_releases_list_only().await?;
+            releases
+                .iter()
+                .find(|r| !r.prerelease)
+                .or_else(|| releases.first())
+                .cloned()
+                .ok_or_else(|| "Henüz yayımlanmış sürüm bulunamadı.".to_string())?
+        }
+    };
 
     let update_available = is_newer_version(&latest.tag_name, CURRENT_VERSION);
     let asset = pick_installer_asset(&latest.assets);
