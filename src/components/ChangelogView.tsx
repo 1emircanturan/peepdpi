@@ -1,12 +1,15 @@
-import type { ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   Calendar,
+  Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Copy,
   Download,
   ExternalLink,
   History,
   Loader2,
-  Package,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -42,6 +45,17 @@ interface ChangelogViewProps {
   onOpenExternal: (url: string) => void;
 }
 
+interface ParsedSection {
+  heading: string | null;
+  bullets: string[];
+}
+
+interface ParsedReleaseContent {
+  sections: ParsedSection[];
+  sha256Lines: Array<{ hash: string; file: string }>;
+  totalBullets: number;
+}
+
 function formatDate(iso: string): string {
   if (!iso) return "";
   try {
@@ -62,8 +76,97 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function cleanReleaseTitle(name: string, tagName: string): string {
+  const cleaned = (name || "")
+    .replace(/^peepDPI\s+v?[\d.]+\s*[—–-]\s*/i, "")
+    .trim();
+  return cleaned || tagName;
+}
+
+function parseReleaseBody(body: string): ParsedReleaseContent {
+  const rawLines = (body || "").split(/\r?\n/);
+  const sections: ParsedSection[] = [];
+  const sha256Lines: Array<{ hash: string; file: string }> = [];
+
+  let currentSection: ParsedSection = { heading: null, bullets: [] };
+  let skipSection = false;
+  let inCodeFence = false;
+
+  const pushCurrent = () => {
+    if (currentSection.bullets.length > 0) {
+      sections.push(currentSection);
+    }
+  };
+
+  for (const rawLine of rawLines) {
+    const line = rawLine.trim();
+
+    if (line.startsWith("```")) {
+      inCodeFence = !inCodeFence;
+      continue;
+    }
+
+    // Extract SHA-256 checksum pairs cleanly instead of showing raw code blocks
+    const hashMatch = line.match(/^([a-f0-9]{64})\s+\*?(.+)$/i);
+    if (hashMatch) {
+      sha256Lines.push({
+        hash: hashMatch[1].toLowerCase(),
+        file: hashMatch[2].trim(),
+      });
+      continue;
+    }
+
+    if (inCodeFence || !line || line === "---") {
+      continue;
+    }
+
+    // Skip redundant top-level title (# peepDPI v1.x.x)
+    if (/^#\s+peepDPI/i.test(line) || /^##\s+peepDPI/i.test(line)) {
+      continue;
+    }
+
+    const headingMatch = line.match(/^#{2,4}\s+(.+)$/);
+    if (headingMatch) {
+      const headingText = headingMatch[1].trim();
+      if (
+        /^(İndirme|Indirme|Doğrulama|Dogrulama|Lisans|Kurulum Dosyaları|Checksum|SHA-?256)/i.test(
+          headingText
+        )
+      ) {
+        skipSection = true;
+        continue;
+      }
+      skipSection = false;
+      pushCurrent();
+      currentSection = { heading: headingText, bullets: [] };
+      continue;
+    }
+
+    if (skipSection) {
+      continue;
+    }
+
+    if (line.startsWith("- ") || line.startsWith("* ")) {
+      const item = line.slice(2).trim();
+      if (item) {
+        currentSection.bullets.push(item);
+      }
+    } else if (
+      !/^>/.test(line) &&
+      !line.startsWith("Get-FileHash") &&
+      line.length > 8
+    ) {
+      currentSection.bullets.push(line);
+    }
+  }
+
+  pushCurrent();
+
+  const totalBullets = sections.reduce((acc, s) => acc + s.bullets.length, 0);
+  return { sections, sha256Lines, totalBullets };
+}
+
 function renderInlineMarkdown(text: string): ReactNode[] {
-  // Safely render **bold** and `code` spans
   const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
   return parts.map((part, i) => {
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
@@ -90,71 +193,6 @@ function renderInlineMarkdown(text: string): ReactNode[] {
   });
 }
 
-function ReleaseBody({ body }: { body: string }) {
-  const lines = body
-    .split(/\r?\n/)
-    .map((l) => l.trimEnd())
-    .filter((l, idx, arr) => !(l.trim() === "" && arr[idx - 1]?.trim() === ""));
-
-  if (lines.length === 0) {
-    return (
-      <p className="text-xs text-zinc-500 dark:text-zinc-400">
-        Bu sürüm için açıklama girilmemiş.
-      </p>
-    );
-  }
-
-  return (
-    <div className="space-y-2">
-      {lines.map((line, i) => {
-        const trimmed = line.trim();
-        if (!trimmed) return <div key={i} className="h-1" />;
-
-        if (trimmed.startsWith("### ")) {
-          return (
-            <h4
-              key={i}
-              className="text-xs font-bold uppercase tracking-wider text-zinc-950 dark:text-white pt-2 first:pt-0"
-            >
-              {trimmed.slice(4)}
-            </h4>
-          );
-        }
-        if (trimmed.startsWith("## ")) {
-          return (
-            <h3
-              key={i}
-              className="text-sm font-bold text-zinc-950 dark:text-white pt-2 first:pt-0"
-            >
-              {trimmed.slice(3)}
-            </h3>
-          );
-        }
-        if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
-          return (
-            <div
-              key={i}
-              className="flex items-start gap-2.5 text-xs leading-relaxed text-zinc-700 dark:text-zinc-300"
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-zinc-900 dark:bg-white shrink-0 mt-1.5" />
-              <span>{renderInlineMarkdown(trimmed.slice(2))}</span>
-            </div>
-          );
-        }
-
-        return (
-          <p
-            key={i}
-            className="text-xs leading-relaxed text-zinc-700 dark:text-zinc-300"
-          >
-            {renderInlineMarkdown(trimmed)}
-          </p>
-        );
-      })}
-    </div>
-  );
-}
-
 export function ChangelogView({
   releases,
   releasesLoading,
@@ -168,9 +206,50 @@ export function ChangelogView({
   onInstallUpdate,
   onOpenExternal,
 }: ChangelogViewProps) {
-  const displayList =
-    releases.length > 0 ? releases : FALLBACK_RELEASES;
+  const displayList = releases.length > 0 ? releases : FALLBACK_RELEASES;
   const usingFallback = releases.length === 0 && Boolean(releasesError);
+
+  const [expandedTags, setExpandedTags] = useState<Record<string, boolean>>({});
+  const [openShaTag, setOpenShaTag] = useState<string | null>(null);
+  const [copiedHash, setCopiedHash] = useState<string | null>(null);
+
+  const isExpanded = (tag: string, idx: number) => {
+    if (tag in expandedTags) {
+      return expandedTags[tag];
+    }
+    return idx === 0; // Only latest release expanded by default
+  };
+
+  const toggleTag = (tag: string, idx: number) => {
+    setExpandedTags((prev) => ({
+      ...prev,
+      [tag]: !(tag in prev ? prev[tag] : idx === 0),
+    }));
+  };
+
+  const allExpanded = useMemo(
+    () => displayList.every((r, idx) => isExpanded(r.tagName, idx)),
+    [displayList, expandedTags]
+  );
+
+  const toggleAll = () => {
+    const nextVal = !allExpanded;
+    const map: Record<string, boolean> = {};
+    for (const r of displayList) {
+      map[r.tagName] = nextVal;
+    }
+    setExpandedTags(map);
+  };
+
+  const handleCopyHash = async (hash: string) => {
+    try {
+      await navigator.clipboard.writeText(hash);
+      setCopiedHash(hash);
+      setTimeout(() => setCopiedHash(null), 1800);
+    } catch {
+      // ignore
+    }
+  };
 
   return (
     <div className="space-y-5 max-w-4xl mx-auto">
@@ -179,18 +258,15 @@ export function ChangelogView({
         <div>
           <div className="flex items-center gap-2">
             <h2 className="text-lg font-semibold text-zinc-950 dark:text-white tracking-tight">
-              Güncelleme Notları
+              Sürümler &amp; Değişiklik Günlüğü
             </h2>
             <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-md bg-zinc-950 text-white dark:bg-white dark:text-black">
               v{APP_VERSION}
             </span>
           </div>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            Sürüm notları doğrudan{" "}
-            <span className="font-mono text-zinc-700 dark:text-zinc-300">
-              github.com/{GITHUB_REPO_SLUG}/releases
-            </span>{" "}
-            üzerinden canlı çekilir.
+            En güncel sürüm öne çıkarılır; eski sürümlerin detaylarını ve
+            dosyalarını tıklayarak açabilirsiniz.
           </p>
         </div>
 
@@ -217,13 +293,14 @@ export function ChangelogView({
             />
             Yenile
           </button>
-          <button
-            onClick={() => onOpenExternal(GITHUB_RELEASES_URL)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-zinc-100 dark:bg-[#0f0f11] dark:hover:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 text-xs font-medium transition-colors cursor-pointer"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-            GitHub
-          </button>
+          {displayList.length > 1 && (
+            <button
+              onClick={toggleAll}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-zinc-100 dark:bg-[#0f0f11] dark:hover:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 text-xs font-medium transition-colors cursor-pointer"
+            >
+              {allExpanded ? "Geçmişi Daralt" : "Tümünü Aç"}
+            </button>
+          )}
         </div>
       </div>
 
@@ -250,19 +327,22 @@ export function ChangelogView({
                     : `peepDPI güncel (${updateCheck.currentVersion})`}
                 </div>
                 <p
-                  className={`text-[11px] mt-0.5 ${
+                  className={`text-[11px] mt-0.5 truncate ${
                     updateCheck.updateAvailable
                       ? "opacity-80"
                       : "text-zinc-500 dark:text-zinc-400"
                   }`}
                 >
                   {updateCheck.updateAvailable
-                    ? `${updateCheck.releaseName}${
+                    ? `${cleanReleaseTitle(
+                        updateCheck.releaseName,
+                        updateCheck.latestVersion
+                      )}${
                         updateCheck.assetSize
                           ? ` · ${formatBytes(updateCheck.assetSize)}`
                           : ""
                       }`
-                    : `Son kontrol edilen GitHub sürümü: ${updateCheck.latestVersion}`}
+                    : `Son doğrulanan GitHub sürümü: ${updateCheck.latestVersion}`}
                 </p>
               </div>
             </div>
@@ -272,7 +352,7 @@ export function ChangelogView({
                 {updateCheck.checksumUrl && (
                   <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-lg bg-white/15 dark:bg-black/15">
                     <ShieldCheck className="w-3 h-3" />
-                    SHA-256 Doğrulamalı
+                    SHA-256
                   </span>
                 )}
                 {updateCheck.downloadUrl && updateCheck.assetName ? (
@@ -342,7 +422,7 @@ export function ChangelogView({
             <WifiOff className="w-4 h-4 shrink-0" />
             <span>
               GitHub Releases&apos;a ulaşılamadı ({releasesError}). Yerleşik
-              sürüm notları gösteriliyor.
+              sürüm özeti gösteriliyor.
             </span>
           </div>
           <button
@@ -354,118 +434,239 @@ export function ChangelogView({
         </div>
       )}
 
-      {/* Releases Timeline */}
+      {/* Structured Release Cards */}
       {releasesLoading && releases.length === 0 ? (
         <div className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 p-10 flex items-center justify-center gap-2.5 text-xs text-zinc-500">
           <Loader2 className="w-4 h-4 animate-spin text-zinc-900 dark:text-white" />
           GitHub Releases üzerinden sürüm notları yükleniyor...
         </div>
       ) : (
-        <div className="relative space-y-5 before:content-[''] before:absolute before:left-5 before:top-4 before:bottom-4 before:w-px before:bg-zinc-200 dark:before:bg-zinc-800">
+        <div className="space-y-3">
           {displayList.map((release, idx) => {
             const isLatest = idx === 0;
             const isCurrent =
               release.tagName.replace(/^v/i, "") === APP_VERSION;
+            const expanded = isExpanded(release.tagName, idx);
+            const parsed = parseReleaseBody(release.body);
+            const cleanTitle = cleanReleaseTitle(release.name, release.tagName);
+
             const setupAsset = release.assets.find((a) =>
-              a.name.toLowerCase().endsWith(".exe")
+              /setup\.exe$/i.test(a.name)
             );
-            const checksumAsset = release.assets.find(
-              (a) => a.name.toLowerCase() === "sha256sums.txt"
+            const portableAsset = release.assets.find((a) =>
+              /portable\.zip$/i.test(a.name)
             );
+            const checksumAsset = release.assets.find((a) =>
+              /^sha256sums\.txt$/i.test(a.name)
+            );
+            const showSha = openShaTag === release.tagName;
 
             return (
-              <article key={release.tagName} className="relative pl-12">
-                <div
-                  className={`absolute left-3 top-5 w-4 h-4 rounded-full border-2 ${
-                    isLatest
-                      ? "bg-zinc-950 border-zinc-950 dark:bg-white dark:border-white"
-                      : "bg-white border-zinc-400 dark:bg-[#050505] dark:border-zinc-600"
-                  }`}
-                />
-
-                <div className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 p-5 space-y-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-sm font-bold text-zinc-950 dark:text-white">
-                          {release.tagName}
-                        </span>
-                        {isLatest && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md bg-zinc-950 text-white dark:bg-white dark:text-black">
-                            <Sparkles className="w-2.5 h-2.5" />
-                            En Yeni
-                          </span>
-                        )}
-                        {isCurrent && (
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300">
-                            Yüklü Sürüm
-                          </span>
-                        )}
-                        {release.prerelease && (
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400">
-                            Ön Sürüm
-                          </span>
-                        )}
-                      </div>
-                      <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 mt-1.5">
-                        {release.name}
-                      </h3>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      {release.publishedAt && (
-                        <span className="inline-flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
-                          <Calendar className="w-3.5 h-3.5" />
-                          {formatDate(release.publishedAt)}
+              <article
+                key={release.tagName}
+                className={`rounded-2xl bg-white dark:bg-[#0f0f11] border transition-colors overflow-hidden ${
+                  isLatest
+                    ? "border-zinc-900/40 dark:border-white/30"
+                    : "border-zinc-200 dark:border-zinc-800"
+                }`}
+              >
+                {/* Clickable Summary Header */}
+                <button
+                  type="button"
+                  onClick={() => toggleTag(release.tagName, idx)}
+                  className="w-full text-left px-5 py-4 flex items-center justify-between gap-4 hover:bg-zinc-50/70 dark:hover:bg-zinc-900/40 transition-colors cursor-pointer"
+                >
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`font-mono text-xs font-bold px-2 py-0.5 rounded-md ${
+                          isLatest
+                            ? "bg-zinc-950 text-white dark:bg-white dark:text-black"
+                            : "bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100"
+                        }`}
+                      >
+                        {release.tagName}
+                      </span>
+                      {isLatest && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200">
+                          En Güncel
                         </span>
                       )}
-                      <button
-                        onClick={() => onOpenExternal(release.htmlUrl)}
-                        title="GitHub Release Sayfasını Aç"
-                        className="p-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </button>
+                      {isCurrent && (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300">
+                          Yüklü
+                        </span>
+                      )}
+                      {parsed.totalBullets > 0 && (
+                        <span className="text-[10px] text-zinc-500 font-mono">
+                          {parsed.totalBullets} değişiklik
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="text-sm font-semibold text-zinc-950 dark:text-white leading-snug">
+                      {cleanTitle}
+                    </h3>
+                  </div>
+
+                  <div className="flex items-center gap-3 shrink-0">
+                    {release.publishedAt && (
+                      <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
+                        <Calendar className="w-3.5 h-3.5" />
+                        {formatDate(release.publishedAt)}
+                      </span>
+                    )}
+                    <div className="w-7 h-7 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-400">
+                      {expanded ? (
+                        <ChevronDown className="w-4 h-4" />
+                      ) : (
+                        <ChevronRight className="w-4 h-4" />
+                      )}
                     </div>
                   </div>
+                </button>
 
-                  <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800/80">
-                    <ReleaseBody body={release.body} />
-                  </div>
-
-                  {release.assets.length > 0 && (
-                    <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Package className="w-3.5 h-3.5 text-zinc-400 mr-0.5" />
-                        {release.assets.map((asset) => (
-                          <span
-                            key={asset.name}
-                            className="font-mono text-[10.5px] px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-black border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300"
-                          >
-                            {asset.name} ({formatBytes(asset.size)})
-                          </span>
+                {/* Expanded Clean Body + Direct Actions */}
+                {expanded && (
+                  <div className="px-5 pb-5 pt-3 border-t border-zinc-100 dark:border-zinc-800/80 space-y-4">
+                    {parsed.sections.length === 0 ? (
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                        Bu sürüm için özet not bulunmuyor.
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {parsed.sections.map((sec, sIdx) => (
+                          <div key={sIdx} className="space-y-2">
+                            {sec.heading && parsed.sections.length > 1 && (
+                              <h4 className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                                {sec.heading}
+                              </h4>
+                            )}
+                            <ul className="space-y-2">
+                              {sec.bullets.map((bullet, bIdx) => (
+                                <li
+                                  key={bIdx}
+                                  className="flex items-start gap-2.5 text-xs leading-relaxed text-zinc-700 dark:text-zinc-300"
+                                >
+                                  <span className="w-1.5 h-1.5 rounded-full bg-zinc-900 dark:bg-white shrink-0 mt-1.5" />
+                                  <span>{renderInlineMarkdown(bullet)}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
                         ))}
                       </div>
+                    )}
 
-                      {!isCurrent && setupAsset && (
-                        <button
-                          onClick={() =>
-                            onInstallUpdate(
-                              setupAsset.downloadUrl,
-                              setupAsset.name,
-                              checksumAsset?.downloadUrl
-                            )
-                          }
-                          disabled={downloadingUpdate}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                        >
-                          <Download className="w-3 h-3" />
-                          Kur ve Yeniden Başlat
-                        </button>
-                      )}
+                    {/* Action Bar (Website-style clean buttons) */}
+                    <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {!isCurrent && setupAsset && (
+                          <button
+                            onClick={() =>
+                              onInstallUpdate(
+                                setupAsset.downloadUrl,
+                                setupAsset.name,
+                                checksumAsset?.downloadUrl
+                              )
+                            }
+                            disabled={downloadingUpdate}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <Download className="w-3 h-3" />
+                            Kur ve Yeniden Başlat ({formatBytes(setupAsset.size)})
+                          </button>
+                        )}
+                        {setupAsset && isCurrent && (
+                          <button
+                            onClick={() =>
+                              onOpenExternal(setupAsset.downloadUrl)
+                            }
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 text-[11px] font-medium cursor-pointer"
+                          >
+                            <Download className="w-3 h-3" />
+                            Kurulum (.exe · {formatBytes(setupAsset.size)})
+                          </button>
+                        )}
+                        {portableAsset && (
+                          <button
+                            onClick={() =>
+                              onOpenExternal(portableAsset.downloadUrl)
+                            }
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 text-[11px] font-medium cursor-pointer"
+                          >
+                            Taşınabilir (.zip · {formatBytes(portableAsset.size)})
+                          </button>
+                        )}
+                        {checksumAsset && (
+                          <button
+                            onClick={() =>
+                              onOpenExternal(checksumAsset.downloadUrl)
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 text-[11px] font-mono cursor-pointer"
+                          >
+                            SHA256SUMS.txt
+                          </button>
+                        )}
+                        {parsed.sha256Lines.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOpenShaTag(showSha ? null : release.tagName)
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 text-[11px] font-medium cursor-pointer"
+                          >
+                            <ShieldCheck className="w-3 h-3" />
+                            {showSha ? "SHA-256 Gizle" : "SHA-256 Özetleri"}
+                          </button>
+                        )}
+                      </div>
+
+                      <button
+                        onClick={() => onOpenExternal(release.htmlUrl)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 text-[11px] font-medium cursor-pointer"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        GitHub
+                      </button>
                     </div>
-                  )}
-                </div>
+
+                    {/* Optional Clean SHA-256 Drawer */}
+                    {showSha && parsed.sha256Lines.length > 0 && (
+                      <div className="rounded-xl bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 p-3 space-y-2">
+                        {parsed.sha256Lines.map((entry) => (
+                          <div
+                            key={entry.file}
+                            className="flex items-center justify-between gap-2 text-[11px] font-mono"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-zinc-900 dark:text-zinc-100 font-semibold truncate">
+                                {entry.file}
+                              </div>
+                              <div className="text-[10px] text-zinc-500 break-all">
+                                {entry.hash}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyHash(entry.hash)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 text-[10px] cursor-pointer shrink-0"
+                            >
+                              {copiedHash === entry.hash ? (
+                                <>
+                                  <Check className="w-3 h-3" /> Kopyalandı
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3 h-3" /> Kopyala
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </article>
             );
           })}
@@ -478,7 +679,12 @@ export function ChangelogView({
           <History className="w-3.5 h-3.5" />
           Kaynak: GitHub Releases ({GITHUB_REPO_SLUG})
         </span>
-        <span>Toplam {displayList.length} sürüm listelendi</span>
+        <button
+          onClick={() => onOpenExternal(GITHUB_RELEASES_URL)}
+          className="hover:text-zinc-900 dark:hover:text-zinc-200 cursor-pointer"
+        >
+          Toplam {displayList.length} sürüm · GitHub&apos;da aç →
+        </button>
       </div>
     </div>
   );

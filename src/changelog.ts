@@ -1,11 +1,26 @@
 import type { GithubRelease } from "./types";
 
-export const APP_VERSION = "1.0.4";
+export const APP_VERSION = "1.0.5";
 export const GITHUB_REPO_SLUG = "1emircanturan/peepdpi";
 export const GITHUB_REPO_URL = `https://github.com/${GITHUB_REPO_SLUG}`;
 export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases`;
 
 export const FALLBACK_RELEASES: GithubRelease[] = [
+  {
+    tagName: "v1.0.5",
+    name: "peepDPI v1.0.5 — Global Kısayol Tuşu, Masaüstü Bildirimleri & Yeni Sürüm Notları",
+    body: [
+      "### Yenilikler",
+      "- **Özelleştirilebilir Global Kısayol Tuşu:** Varsayılan `Ctrl+Alt+P` veya Ayarlar'dan tanımladığınız herhangi bir tuş kombinasyonuyla pencere arka planda ya da sistem tepsisindeyken tek hamlede bağlanıp bağlantıyı kesebilirsiniz.",
+      "- **İsteğe Bağlı Yerel Windows Bildirimleri:** Watchdog otomatik toparlama, bağlantı kopması/kısayol geçişi ve yeni sürüm bulunduğunda ayrı ayrı açılıp kapatılabilen Windows masaüstü bildirimleri + tek tıkla test bildirimi eklendi.",
+      "- **Temiz ve Katlanabilir Sürüm Notları Görüntüleyicisi:** Uygulama içi Güncelleme Notları ekranı gereksiz ham markdown ve hash bloklarını ayıklayarak en güncel sürümü öne çıkaran, geçmiş sürümleri katlanabilir kartlarla sunan düzenli bir görünüme kavuştu.",
+      "- **Kesintiye Dayanıklı Güncelleme Denetimi:** Güncelleyici `/releases/latest` ve `/releases` uçlarını paralel birleştirerek GitHub indeks gecikmelerinden etkilenmez.",
+    ].join("\n"),
+    publishedAt: "2026-12-02T21:15:00Z",
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.5`,
+    prerelease: false,
+    assets: [],
+  },
   {
     tagName: "v1.0.4",
     name: "peepDPI v1.0.4 — Şifreli DNS (DoH), İlk Kurulum Sihirbazı, Acil Kurtarma & Dinamik Tepsi İkonu",

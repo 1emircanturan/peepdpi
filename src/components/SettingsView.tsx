@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
+  Bell,
   Check,
   Copy,
   Download,
   ExternalLink,
   History,
+  Keyboard,
   Loader2,
   Monitor,
   Moon,
@@ -46,6 +48,7 @@ interface SettingsViewProps {
   onRelaunchAdmin: () => void;
   onNavigate: (tab: TabId) => void;
   onOpenOnboarding: () => void;
+  onSendTestNotification: () => Promise<void>;
 }
 
 type SettingsSubTab = "appearance" | "automation" | "general" | "updates";
@@ -56,10 +59,38 @@ const SETTINGS_TABS: Array<{
   icon: typeof Palette;
 }> = [
   { id: "appearance", label: "Görünüm", icon: Palette },
-  { id: "automation", label: "Başlangıç & Watchdog", icon: Zap },
+  { id: "automation", label: "Otomasyon & Kısayol", icon: Zap },
   { id: "general", label: "Genel & Test", icon: SlidersHorizontal },
   { id: "updates", label: "Güncelleme & Hakkında", icon: Download },
 ];
+
+const HOTKEY_PRESETS = ["Ctrl+Alt+P", "Ctrl+Shift+D", "Alt+F10"];
+
+function formatKeyEventToShortcut(e: KeyboardEvent): string | null {
+  const mods: string[] = [];
+  if (e.ctrlKey) mods.push("Ctrl");
+  if (e.altKey) mods.push("Alt");
+  if (e.shiftKey) mods.push("Shift");
+  if (mods.length === 0) return null;
+
+  const code = e.code;
+  let key: string | null = null;
+  if (/^Key[A-Z]$/.test(code)) {
+    key = code.slice(3);
+  } else if (/^Digit[0-9]$/.test(code)) {
+    key = code.slice(5);
+  } else if (/^F([1-9]|1[0-2])$/.test(code)) {
+    key = code;
+  } else if (code === "Space") {
+    key = "Space";
+  } else if (
+    ["Home", "End", "Insert", "Delete", "PageUp", "PageDown"].includes(code)
+  ) {
+    key = code;
+  }
+  if (!key) return null;
+  return [...mods, key].join("+");
+}
 
 const THEME_OPTIONS: Array<{
   id: ThemeMode;
@@ -129,6 +160,7 @@ export function SettingsView({
   onRelaunchAdmin,
   onNavigate,
   onOpenOnboarding,
+  onSendTestNotification,
 }: SettingsViewProps) {
   const [subTab, setSubTab] = useState<SettingsSubTab>("appearance");
   const [testUrlDraft, setTestUrlDraft] = useState(
@@ -137,6 +169,40 @@ export function SettingsView({
   const [savedUrl, setSavedUrl] = useState(false);
   const [copiedPath, setCopiedPath] = useState(false);
   const [autostartBusy, setAutostartBusy] = useState(false);
+  const [recordingHotkey, setRecordingHotkey] = useState(false);
+  const [notifTestBusy, setNotifTestBusy] = useState(false);
+
+  useEffect(() => {
+    if (!recordingHotkey) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === "Escape") {
+        setRecordingHotkey(false);
+        return;
+      }
+      const combo = formatKeyEventToShortcut(e);
+      if (combo) {
+        setRecordingHotkey(false);
+        onUpdateSettings({
+          ...settings,
+          hotkeyEnabled: true,
+          hotkeyShortcut: combo,
+        });
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [recordingHotkey, onUpdateSettings, settings]);
+
+  const handleTestNotification = async () => {
+    setNotifTestBusy(true);
+    try {
+      await onSendTestNotification();
+    } finally {
+      setNotifTestBusy(false);
+    }
+  };
 
   const handleSaveTestUrl = () => {
     const cleaned = testUrlDraft.trim() || "https://discord.com";
@@ -326,78 +392,285 @@ export function SettingsView({
         </div>
       )}
 
-      {/* TAB 2: Startup & Watchdog Automation */}
+      {/* TAB 2: Startup, Watchdog, Global Hotkey & Desktop Notifications */}
       {subTab === "automation" && (
-        <section className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800">
-          <div className="px-5 py-3.5">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-              Başlangıç & Otomasyon (Anlık Mod)
-            </h3>
-          </div>
-
-          {/* Windows Autostart via Task Scheduler (UAC-free) */}
-          <div className="p-5 flex items-center justify-between gap-4">
-            <div>
-              <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
-                Windows Başlangıcında Tepside Otomatik Başlat (UAC&apos;siz)
-              </h4>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                Windows Görev Zamanlayıcı ile oturum açıldığında UAC onayı
-                istemeden sistem tepsisinde sessizce başlar ve bağlanır.
-              </p>
+        <div className="space-y-4">
+          <section className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800">
+            <div className="px-5 py-3.5">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                Başlangıç &amp; Otomasyon (Anlık Mod)
+              </h3>
             </div>
-            <ToggleSwitch
-              checked={Boolean(status?.autostartEnabled)}
-              disabled={autostartBusy || !status?.isAdmin}
-              onChange={handleAutostart}
-            />
-          </div>
 
-          {/* Auto-connect on launch */}
-          <div className="p-5 flex items-center justify-between gap-4">
-            <div>
-              <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
-                Uygulama Açılışında Otomatik Bağlan
-              </h4>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                peepDPI her açıldığında seçili profili otomatik olarak Anlık
-                Modda başlatır.
-              </p>
-            </div>
-            <ToggleSwitch
-              checked={settings.autoConnectOnLaunch}
-              onChange={(autoConnectOnLaunch) =>
-                onUpdateSettings({ ...settings, autoConnectOnLaunch })
-              }
-            />
-          </div>
-
-          {/* Watchdog */}
-          <div className="p-5 flex items-center justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2">
+            {/* Windows Autostart via Task Scheduler (UAC-free) */}
+            <div className="p-5 flex items-center justify-between gap-4">
+              <div>
                 <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
-                  Otomatik Yeniden Başlatma (Watchdog)
+                  Windows Başlangıcında Tepside Otomatik Başlat (UAC&apos;siz)
                 </h4>
-                {status && status.watchdogRestarts > 0 && (
-                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400">
-                    {status.watchdogRestarts} kurtarma
-                  </span>
-                )}
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  Windows Görev Zamanlayıcı ile oturum açıldığında UAC onayı
+                  istemeden sistem tepsisinde sessizce başlar ve bağlanır.
+                </p>
               </div>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                Anlık Mod çalışırken motor beklenmedik şekilde kapanırsa
-                otomatik olarak yeniden başlatır (en fazla 5 deneme).
-              </p>
+              <ToggleSwitch
+                checked={Boolean(status?.autostartEnabled)}
+                disabled={autostartBusy || !status?.isAdmin}
+                onChange={handleAutostart}
+              />
             </div>
-            <ToggleSwitch
-              checked={settings.watchdogEnabled}
-              onChange={(watchdogEnabled) =>
-                onUpdateSettings({ ...settings, watchdogEnabled })
-              }
-            />
-          </div>
-        </section>
+
+            {/* Auto-connect on launch */}
+            <div className="p-5 flex items-center justify-between gap-4">
+              <div>
+                <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
+                  Uygulama Açılışında Otomatik Bağlan
+                </h4>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  peepDPI her açıldığında seçili profili otomatik olarak Anlık
+                  Modda başlatır.
+                </p>
+              </div>
+              <ToggleSwitch
+                checked={settings.autoConnectOnLaunch}
+                onChange={(autoConnectOnLaunch) =>
+                  onUpdateSettings({ ...settings, autoConnectOnLaunch })
+                }
+              />
+            </div>
+
+            {/* Watchdog */}
+            <div className="p-5 flex items-center justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
+                    Otomatik Yeniden Başlatma (Watchdog)
+                  </h4>
+                  {status && status.watchdogRestarts > 0 && (
+                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400">
+                      {status.watchdogRestarts} kurtarma
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  Anlık Mod çalışırken motor beklenmedik şekilde kapanırsa
+                  otomatik olarak yeniden başlatır (en fazla 5 deneme).
+                </p>
+              </div>
+              <ToggleSwitch
+                checked={settings.watchdogEnabled}
+                onChange={(watchdogEnabled) =>
+                  onUpdateSettings({ ...settings, watchdogEnabled })
+                }
+              />
+            </div>
+          </section>
+
+          {/* Global Hotkey Card */}
+          <section className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800">
+            <div className="px-5 py-3.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Keyboard className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-300" />
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                  Global Kısayol Tuşu (Arka Plandan Bağlan / Kes)
+                </h3>
+              </div>
+              <span
+                className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md ${
+                  settings.hotkeyEnabled && status?.hotkeyRegistered
+                    ? "bg-zinc-950 text-white dark:bg-white dark:text-black"
+                    : "bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400"
+                }`}
+              >
+                {!settings.hotkeyEnabled
+                  ? "Kapalı"
+                  : status?.hotkeyRegistered
+                  ? `Aktif · ${status.hotkeyShortcut}`
+                  : status?.hotkeyError
+                  ? "Çakışma"
+                  : settings.hotkeyShortcut}
+              </span>
+            </div>
+
+            <div className="p-5 flex items-center justify-between gap-4">
+              <div>
+                <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
+                  Global Bağlan / Kes Kısayolunu Etkinleştir
+                </h4>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  peepDPI sistem tepsisindeyken veya başka bir uygulama
+                  açıkken tek tuş kombinasyonuyla bağlantıyı açıp kapatır.
+                </p>
+              </div>
+              <ToggleSwitch
+                checked={settings.hotkeyEnabled}
+                onChange={(hotkeyEnabled) =>
+                  onUpdateSettings({ ...settings, hotkeyEnabled })
+                }
+              />
+            </div>
+
+            <div className="p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                    Kayıtlı Kısayol:
+                  </span>
+                  <kbd className="font-mono text-xs font-bold px-3 py-1.5 rounded-xl bg-zinc-100 dark:bg-black border border-zinc-300 dark:border-zinc-700 text-zinc-950 dark:text-white">
+                    {recordingHotkey
+                      ? "Tuş kombinasyonuna basın... (ESC: İptal)"
+                      : settings.hotkeyShortcut || "Ctrl+Alt+P"}
+                  </kbd>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setRecordingHotkey((v) => !v)}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                    recordingHotkey
+                      ? "bg-zinc-950 text-white dark:bg-white dark:text-black"
+                      : "bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-950 dark:text-white"
+                  }`}
+                >
+                  {recordingHotkey ? "Dinleniyor..." : "Kısayolu Değiştir"}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] text-zinc-500">Hızlı seçim:</span>
+                {HOTKEY_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => {
+                      setRecordingHotkey(false);
+                      onUpdateSettings({
+                        ...settings,
+                        hotkeyEnabled: true,
+                        hotkeyShortcut: preset,
+                      });
+                    }}
+                    className={`font-mono text-[11px] px-2.5 py-1 rounded-lg border transition-colors cursor-pointer ${
+                      settings.hotkeyShortcut === preset &&
+                      settings.hotkeyEnabled
+                        ? "bg-zinc-950 text-white border-zinc-950 dark:bg-white dark:text-black dark:border-white"
+                        : "bg-zinc-50 dark:bg-black border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white"
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+
+              {settings.hotkeyEnabled && status?.hotkeyError && (
+                <p className="text-[11px] font-medium text-zinc-900 dark:text-zinc-200 bg-zinc-100 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-xl px-3 py-2">
+                  {status.hotkeyError}
+                </p>
+              )}
+            </div>
+          </section>
+
+          {/* Desktop Notifications Card */}
+          <section className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800">
+            <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Bell className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-300" />
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                  İsteğe Bağlı Masaüstü Bildirimleri (Windows)
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={handleTestNotification}
+                disabled={notifTestBusy || !settings.notificationsEnabled}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 text-[11px] font-medium cursor-pointer disabled:opacity-40"
+              >
+                {notifTestBusy ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Bell className="w-3 h-3" />
+                )}
+                Test Bildirimi Gönder
+              </button>
+            </div>
+
+            <div className="p-5 flex items-center justify-between gap-4">
+              <div>
+                <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
+                  Windows Masaüstü Bildirimleri
+                </h4>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  Watchdog toparlama, bağlantı kopması/kısayol geçişi ve yeni
+                  sürüm uyarılarını Windows bildirim merkezinde gösterir.
+                </p>
+              </div>
+              <ToggleSwitch
+                checked={settings.notificationsEnabled}
+                onChange={(notificationsEnabled) =>
+                  onUpdateSettings({ ...settings, notificationsEnabled })
+                }
+              />
+            </div>
+
+            {settings.notificationsEnabled && (
+              <div className="p-5 space-y-3 bg-zinc-50/50 dark:bg-black/30">
+                <label className="flex items-center justify-between gap-3 cursor-pointer">
+                  <div>
+                    <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                      Watchdog Toparlama Bildirimleri
+                    </div>
+                    <div className="text-[11px] text-zinc-500">
+                      Motor otomatik yeniden başlatıldığında veya deneme limiti
+                      dolduğunda bildirir.
+                    </div>
+                  </div>
+                  <ToggleSwitch
+                    checked={settings.notifyOnWatchdog}
+                    onChange={(notifyOnWatchdog) =>
+                      onUpdateSettings({ ...settings, notifyOnWatchdog })
+                    }
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-3 cursor-pointer pt-2 border-t border-zinc-200/70 dark:border-zinc-800/80">
+                  <div>
+                    <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                      Bağlantı Kopması &amp; Global Kısayol Bildirimleri
+                    </div>
+                    <div className="text-[11px] text-zinc-500">
+                      Motor beklenmedik kapanırsa veya global kısayolla
+                      bağlanıp/kesildiğinde bildirir.
+                    </div>
+                  </div>
+                  <ToggleSwitch
+                    checked={settings.notifyOnDisconnect}
+                    onChange={(notifyOnDisconnect) =>
+                      onUpdateSettings({ ...settings, notifyOnDisconnect })
+                    }
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-3 cursor-pointer pt-2 border-t border-zinc-200/70 dark:border-zinc-800/80">
+                  <div>
+                    <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                      Yeni Güncelleme Bildirimleri
+                    </div>
+                    <div className="text-[11px] text-zinc-500">
+                      GitHub Releases üzerinde yeni bir peepDPI sürümü
+                      bulunduğunda bildirir.
+                    </div>
+                  </div>
+                  <ToggleSwitch
+                    checked={settings.notifyOnUpdate}
+                    onChange={(notifyOnUpdate) =>
+                      onUpdateSettings({ ...settings, notifyOnUpdate })
+                    }
+                  />
+                </label>
+              </div>
+            )}
+          </section>
+        </div>
       )}
 
       {/* TAB 3: General & Test Preferences */}

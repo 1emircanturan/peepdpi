@@ -33,7 +33,9 @@ Yeni bir kurulumda peepDPI'yı ilk kez açtığınızda **3 adımlı İlk Kurulu
   - **Test Sürüyor:** Beyaz halka ve merkez nokta göstergesi.
 - Sağ tık menüsünden anlık durumu görebilir, pencereyi açmadan profil değiştirebilirsiniz.
 - **Watchdog:** Motor beklenmedik şekilde kapanırsa otomatik olarak yeniden başlatır (en fazla 5 deneme).
-- **UAC'siz Başlangıç:** **Ayarlar → Başlangıç & Watchdog** altından Windows Görev Zamanlayıcı ile bilgisayar açıldığında UAC onayı istemeden tepside sessiz başlama ve otomatik bağlanma etkinleştirilebilir.
+- **Özelleştirilebilir Global Kısayol Tuşu:** **Ayarlar → Otomasyon & Kısayol** altından varsayılan `Ctrl+Alt+P` veya kendi belirlediğiniz tuş kombinasyonuyla pencere arka planda ya da tepsideyken tek hamlede bağlanıp bağlantıyı kesebilirsiniz.
+- **İsteğe Bağlı Masaüstü Bildirimleri:** Aynı sekmeden Watchdog toparlama, bağlantı kopması/kısayol geçişi ve yeni sürüm bildirimlerini ayrı ayrı açıp kapatabilir ve test bildirimi gönderebilirsiniz.
+- **UAC'siz Başlangıç:** **Ayarlar → Otomasyon & Kısayol** altından Windows Görev Zamanlayıcı ile bilgisayar açıldığında UAC onayı istemeden tepside sessiz başlama ve otomatik bağlanma etkinleştirilebilir.
 
 ### Windows Servisi Modu
 - Çekirdek dosyaları kalıcı `%ProgramData%\peepDPI` dizinine yerleştirir ve otomatik başlayan `GoodbyeDPI` Windows servisi kurar.

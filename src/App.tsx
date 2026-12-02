@@ -55,6 +55,12 @@ const DEFAULT_SETTINGS: AppSettings = {
   startMinimizedToTray: false,
   watchdogEnabled: true,
   onboardingCompleted: true,
+  hotkeyEnabled: true,
+  hotkeyShortcut: "Ctrl+Alt+P",
+  notificationsEnabled: true,
+  notifyOnWatchdog: true,
+  notifyOnDisconnect: true,
+  notifyOnUpdate: true,
 };
 
 interface Toast {
@@ -83,6 +89,24 @@ function mergeSettings(raw: Partial<AppSettings>): AppSettings {
       typeof raw.onboardingCompleted === "boolean"
         ? raw.onboardingCompleted
         : false,
+    hotkeyEnabled:
+      typeof raw.hotkeyEnabled === "boolean" ? raw.hotkeyEnabled : true,
+    hotkeyShortcut:
+      typeof raw.hotkeyShortcut === "string" && raw.hotkeyShortcut.trim()
+        ? raw.hotkeyShortcut
+        : "Ctrl+Alt+P",
+    notificationsEnabled:
+      typeof raw.notificationsEnabled === "boolean"
+        ? raw.notificationsEnabled
+        : true,
+    notifyOnWatchdog:
+      typeof raw.notifyOnWatchdog === "boolean" ? raw.notifyOnWatchdog : true,
+    notifyOnDisconnect:
+      typeof raw.notifyOnDisconnect === "boolean"
+        ? raw.notifyOnDisconnect
+        : true,
+    notifyOnUpdate:
+      typeof raw.notifyOnUpdate === "boolean" ? raw.notifyOnUpdate : true,
   };
 }
 
@@ -809,6 +833,15 @@ export default function App() {
     }
   }, [handleUpdateSettings, settings]);
 
+  const handleSendTestNotification = useCallback(async () => {
+    try {
+      const msg = await api.sendTestNotification();
+      showToast("success", msg);
+    } catch (e) {
+      showToast("error", String(e));
+    }
+  }, [showToast]);
+
   const handleClearLogs = useCallback(async () => {
     await api.clearLogs();
     setLogs([]);
@@ -1020,6 +1053,7 @@ export default function App() {
               onRelaunchAdmin={handleRelaunchAdmin}
               onNavigate={setActiveTab}
               onOpenOnboarding={() => setShowOnboarding(true)}
+              onSendTestNotification={handleSendTestNotification}
             />
           )}
 

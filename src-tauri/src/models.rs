@@ -69,6 +69,10 @@ fn default_true() -> bool {
     true
 }
 
+fn default_hotkey_shortcut() -> String {
+    "Ctrl+Alt+P".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
@@ -97,6 +101,18 @@ pub struct AppSettings {
     pub watchdog_enabled: bool,
     #[serde(default)]
     pub onboarding_completed: bool,
+    #[serde(default = "default_true")]
+    pub hotkey_enabled: bool,
+    #[serde(default = "default_hotkey_shortcut")]
+    pub hotkey_shortcut: String,
+    #[serde(default = "default_true")]
+    pub notifications_enabled: bool,
+    #[serde(default = "default_true")]
+    pub notify_on_watchdog: bool,
+    #[serde(default = "default_true")]
+    pub notify_on_disconnect: bool,
+    #[serde(default = "default_true")]
+    pub notify_on_update: bool,
 }
 
 impl Default for AppSettings {
@@ -118,6 +134,12 @@ impl Default for AppSettings {
             start_minimized_to_tray: false,
             watchdog_enabled: true,
             onboarding_completed: false,
+            hotkey_enabled: true,
+            hotkey_shortcut: default_hotkey_shortcut(),
+            notifications_enabled: true,
+            notify_on_watchdog: true,
+            notify_on_disconnect: true,
+            notify_on_update: true,
         }
     }
 }
@@ -159,6 +181,9 @@ pub struct AppStatus {
     pub testing: bool,
     pub autostart_enabled: bool,
     pub watchdog_restarts: u32,
+    pub hotkey_registered: bool,
+    pub hotkey_shortcut: String,
+    pub hotkey_error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

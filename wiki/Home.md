@@ -10,7 +10,7 @@
 
 | Sayfa | İçerik |
 | --- | --- |
-| [[Kurulum ve İlk Kullanım\|Kurulum-ve-Ilk-Kullanim]] | Kurulum paketi / taşınabilir sürüm, 3 adımlı İlk Kurulum Sihirbazı, Dinamik Tepsi İkonu, Anlık Mod, Windows Servisi ve otomatik güncelleme |
+| [[Kurulum ve İlk Kullanım\|Kurulum-ve-Ilk-Kullanim]] | Kurulum paketi / taşınabilir sürüm, 3 adımlı İlk Kurulum Sihirbazı, Dinamik Tepsi İkonu, Global Kısayol (`Ctrl+Alt+P`), Windows Bildirimleri ve otomatik güncelleme |
 | [[Profiller ve ISS Rehberi\|Profiller-ve-ISS-Rehberi]] | 7 hazır Türkiye & Superonline profili, Çoklu Hedef & Özel Profil Destekli Akıllı Test ve Özel Profil Oluşturucu |
 | [[Blacklist ve DNS Ayarları\|Blacklist-ve-DNS]] | Yalnızca seçili sitelerde DPI atlatma (`--blacklist`), dahili DNS, Windows Adaptör DNS ve Windows 11 Şifreli DNS (DoH) |
 | [[Sorun Giderme ve SSS\|Sorun-Giderme-ve-SSS]] | Windows Defender Dışlama Yardımcısı, Tek Tıkla Acil Ağ Kurtarma, Kaspersky çakışması, WinDivert temizliği ve Hata Bildir menüsü |

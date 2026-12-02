@@ -666,6 +666,9 @@ mod tests {
             testing: false,
             autostart_enabled: false,
             watchdog_restarts: 0,
+            hotkey_registered: false,
+            hotkey_shortcut: "Ctrl+Alt+P".into(),
+            hotkey_error: None,
         };
         let settings = AppSettings::default();
         let diag = DiagnosticsReport {

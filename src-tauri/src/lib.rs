@@ -1,5 +1,7 @@
 mod bug_report;
+mod hotkey;
 mod models;
+mod notifications;
 mod profiles;
 mod state;
 mod system;
@@ -31,6 +33,29 @@ use tray_icons::TrayVisualState;
 const TRAY_ID: &str = "peepdpi-tray";
 const MAX_WATCHDOG_RETRIES: u32 = 5;
 static LAST_TRAY_VISUAL: AtomicU8 = AtomicU8::new(255);
+static LAST_NOTIFIED_UPDATE: std::sync::OnceLock<std::sync::Mutex<Option<String>>> =
+    std::sync::OnceLock::new();
+
+fn notify_if_allowed(
+    state: &AppState,
+    kind: &str,
+    title: impl Into<String>,
+    body: impl Into<String>,
+) {
+    let settings = state.settings.lock().unwrap().clone();
+    if !settings.notifications_enabled {
+        return;
+    }
+    let allowed = match kind {
+        "watchdog" => settings.notify_on_watchdog,
+        "disconnect" => settings.notify_on_disconnect,
+        "update" => settings.notify_on_update,
+        _ => true,
+    };
+    if allowed {
+        notifications::notify_async(title, body);
+    }
+}
 
 fn apply_tray_visual_icon(app: &AppHandle, state: TrayVisualState, force: bool) {
     let code = match state {
@@ -171,6 +196,15 @@ async fn refresh_process_liveness(state: &AppState, app: &AppHandle) {
                 "Motor",
                 format!("goodbyedpi.exe süreci sonlandı (çıkış kodu: {code_str})."),
             );
+            let watchdog_on = state.settings.lock().unwrap().watchdog_enabled;
+            if !watchdog_on {
+                notify_if_allowed(
+                    state,
+                    "disconnect",
+                    "peepDPI Bağlantısı Kesildi",
+                    format!("Motor beklenmedik şekilde sonlandı (çıkış kodu: {code_str})."),
+                );
+            }
             rebuild_tray_menu(app, false, None);
         }
     }
@@ -206,6 +240,8 @@ async fn build_status(app: &AppHandle, state: &AppState) -> AppStatus {
     };
     apply_tray_visual_icon(app, visual, false);
 
+    let hk = hotkey::current_status();
+
     AppStatus {
         is_admin: state.is_admin,
         arch: state.arch.to_string(),
@@ -220,6 +256,9 @@ async fn build_status(app: &AppHandle, state: &AppState) -> AppStatus {
         testing,
         autostart_enabled,
         watchdog_restarts,
+        hotkey_registered: hk.registered,
+        hotkey_shortcut: hk.shortcut,
+        hotkey_error: hk.error,
     }
 }
 
@@ -427,13 +466,40 @@ fn get_settings(state: State<'_, AppState>) -> AppSettings {
 }
 
 #[tauri::command]
-fn update_settings(
+async fn update_settings(
     app: AppHandle,
     state: State<'_, AppState>,
-    settings: AppSettings,
+    mut settings: AppSettings,
 ) -> Result<AppSettings, String> {
+    if settings.hotkey_enabled {
+        let (_, _, canonical) = hotkey::parse_shortcut(&settings.hotkey_shortcut)?;
+        settings.hotkey_shortcut = canonical;
+    }
+
+    let prev = state.settings.lock().unwrap().clone();
+    let hotkey_changed = prev.hotkey_enabled != settings.hotkey_enabled
+        || prev.hotkey_shortcut != settings.hotkey_shortcut;
+
     save_settings(&settings)?;
     *state.settings.lock().unwrap() = settings.clone();
+
+    if hotkey_changed {
+        let hk_status =
+            hotkey::update_hotkey(settings.hotkey_enabled, settings.hotkey_shortcut.clone());
+        if let Some(err) = hk_status.error {
+            state.push_log(&app, "warn", "Kısayol", err);
+        } else if hk_status.registered {
+            state.push_log(
+                &app,
+                "success",
+                "Kısayol",
+                format!("Global kısayol etkinleştirildi: {}", hk_status.shortcut),
+            );
+        } else {
+            state.push_log(&app, "info", "Kısayol", "Global kısayol kapatıldı.");
+        }
+    }
+
     let is_active = state
         .process
         .try_lock()
@@ -441,8 +507,34 @@ fn update_settings(
         .unwrap_or(false);
     rebuild_tray_menu(&app, is_active, None);
     let _ = app.emit("settings-changed", &settings);
+    if hotkey_changed {
+        let status = build_status(&app, &state).await;
+        let _ = app.emit("status-changed", &status);
+    }
     state.push_log(&app, "info", "Ayarlar", "Uygulama ayarları kaydedildi.");
     Ok(settings)
+}
+
+#[tauri::command]
+async fn send_test_notification(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    tokio::task::spawn_blocking(|| {
+        notifications::send_windows_toast(
+            "peepDPI Masaüstü Bildirimi",
+            "Bildirimler aktif! Watchdog, bağlantı kopması ve güncelleme uyarıları burada görünür.",
+        )
+    })
+    .await
+    .map_err(|e| format!("Görev hatası: {e}"))??;
+    state.push_log(
+        &app,
+        "success",
+        "Bildirim",
+        "Test masaüstü bildirimi Windows bildirim merkezine gönderildi.",
+    );
+    Ok("Test bildirimi gönderildi.".into())
 }
 
 #[tauri::command]
@@ -1314,6 +1406,18 @@ async fn check_for_updates(
                 result.latest_version, result.current_version
             ),
         );
+        let lock = LAST_NOTIFIED_UPDATE.get_or_init(|| std::sync::Mutex::new(None));
+        let mut last = lock.lock().unwrap();
+        if last.as_deref() != Some(result.latest_version.as_str()) {
+            *last = Some(result.latest_version.clone());
+            drop(last);
+            notify_if_allowed(
+                &state,
+                "update",
+                format!("peepDPI {} Yayınlandı", result.latest_version),
+                "Uygulama içindeki Güncelleme Notları sekmesinden silmeden tek tıkla güncelleyebilirsiniz.",
+            );
+        }
     } else {
         state.push_log(
             &app,
@@ -1519,6 +1623,12 @@ fn spawn_watchdog(app: AppHandle) {
                             "Motor {MAX_WATCHDOG_RETRIES} deneme sonunda kararlı kalamadı; otomatik yeniden başlatma durduruldu."
                         ),
                     );
+                    notify_if_allowed(
+                        &st,
+                        "watchdog",
+                        "peepDPI Watchdog Durdu",
+                        format!("Motor {MAX_WATCHDOG_RETRIES} deneme sonunda kararlı kalamadı. Tanı & Loglar ekranını kontrol edin."),
+                    );
                     rebuild_tray_menu(&app, false, None);
                     let status = build_status(&app, &st).await;
                     let _ = app.emit("status-changed", &status);
@@ -1532,7 +1642,14 @@ fn spawn_watchdog(app: AppHandle) {
                         ),
                     );
                     tokio::time::sleep(Duration::from_millis(1200)).await;
-                    let _ = start_instant_internal(&app, &st, &pid, true).await;
+                    if start_instant_internal(&app, &st, &pid, true).await.is_ok() {
+                        notify_if_allowed(
+                            &st,
+                            "watchdog",
+                            "peepDPI Watchdog Toparladı",
+                            format!("Bağlantı otomatik olarak yeniden kuruldu (deneme {attempt}/{MAX_WATCHDOG_RETRIES})."),
+                        );
+                    }
                 }
             }
         }
@@ -1688,6 +1805,132 @@ pub fn run() {
                 })
                 .unwrap_or_default();
 
+            let hk_app = app.handle().clone();
+            let hk_status = hotkey::init_hotkey_listener(
+                saved.hotkey_enabled,
+                saved.hotkey_shortcut.clone(),
+                move || {
+                    let app_handle = hk_app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let Some(st) = app_handle.try_state::<AppState>() else {
+                            return;
+                        };
+                        if st.testing.load(Ordering::SeqCst) {
+                            return;
+                        }
+                        let cur_settings = st.settings.lock().unwrap().clone();
+                        let instant_running = st.process.lock().await.child.is_some();
+
+                        if cur_settings.run_mode == "service" {
+                            if !st.is_admin {
+                                return;
+                            }
+                            let svc = tokio::task::spawn_blocking(system::query_service_status)
+                                .await
+                                .unwrap_or_default();
+                            if svc.running {
+                                if tokio::task::spawn_blocking(system::stop_existing_service)
+                                    .await
+                                    .is_ok()
+                                {
+                                    st.push_log(
+                                        &app_handle,
+                                        "info",
+                                        "Kısayol",
+                                        "Global kısayol ile Windows servisi durduruldu.",
+                                    );
+                                    let status = build_status(&app_handle, &st).await;
+                                    rebuild_tray_menu(&app_handle, false, None);
+                                    let _ = app_handle.emit("status-changed", &status);
+                                    notify_if_allowed(
+                                        &st,
+                                        "disconnect",
+                                        "peepDPI Durduruldu",
+                                        "Global kısayol ile Windows servisi kapatıldı.",
+                                    );
+                                }
+                            } else if svc.installed {
+                                if tokio::task::spawn_blocking(system::start_existing_service)
+                                    .await
+                                    .is_ok()
+                                {
+                                    st.push_log(
+                                        &app_handle,
+                                        "success",
+                                        "Kısayol",
+                                        "Global kısayol ile Windows servisi başlatıldı.",
+                                    );
+                                    let status = build_status(&app_handle, &st).await;
+                                    rebuild_tray_menu(&app_handle, status.service.running, Some("Windows Servisi"));
+                                    let _ = app_handle.emit("status-changed", &status);
+                                    notify_if_allowed(
+                                        &st,
+                                        "disconnect",
+                                        "peepDPI Bağlandı",
+                                        "Global kısayol ile Windows servisi başlatıldı.",
+                                    );
+                                }
+                            }
+                            return;
+                        }
+
+                        if instant_running {
+                            let _ = stop_instant_internal(&app_handle, &st, true).await;
+                            let status = build_status(&app_handle, &st).await;
+                            let _ = app_handle.emit("status-changed", &status);
+                            st.push_log(
+                                &app_handle,
+                                "info",
+                                "Kısayol",
+                                "Global kısayol ile Anlık Mod durduruldu.",
+                            );
+                            notify_if_allowed(
+                                &st,
+                                "disconnect",
+                                "peepDPI Durduruldu",
+                                "Global kısayol ile bağlantı kesildi.",
+                            );
+                        } else {
+                            let profile_id = cur_settings.selected_profile_id.clone();
+                            let label = find_profile_in(&profile_id, &cur_settings.custom_profiles)
+                                .map(|p| p.short_label)
+                                .unwrap_or_else(|| "Standart TR".into());
+                            match start_instant_internal(&app_handle, &st, &profile_id, false).await
+                            {
+                                Ok(_) => {
+                                    notify_if_allowed(
+                                        &st,
+                                        "disconnect",
+                                        "peepDPI Bağlandı",
+                                        format!("Global kısayol ile aktif edildi ({label})."),
+                                    );
+                                }
+                                Err(e) => {
+                                    notify_if_allowed(
+                                        &st,
+                                        "disconnect",
+                                        "peepDPI Başlatılamadı",
+                                        e,
+                                    );
+                                }
+                            }
+                        }
+                    });
+                },
+            );
+            if let Some(st) = app.try_state::<AppState>() {
+                if let Some(err) = hk_status.error {
+                    st.push_log(app.handle(), "warn", "Kısayol", err);
+                } else if hk_status.registered {
+                    st.push_log(
+                        app.handle(),
+                        "info",
+                        "Kısayol",
+                        format!("Global kısayol aktif: {}", hk_status.shortcut),
+                    );
+                }
+            }
+
             if cli_updated {
                 if let Some(win) = app.get_webview_window("main") {
                     let _ = win.show();
@@ -1751,6 +1994,7 @@ pub fn run() {
             get_dns_presets_cmd,
             get_settings,
             update_settings,
+            send_test_notification,
             save_custom_profile,
             delete_custom_profile,
             preview_command,
@@ -1792,6 +2036,7 @@ pub fn run() {
 
     app.run(|app_handle, event| {
         if let RunEvent::Exit = event {
+            hotkey::shutdown_hotkey_listener();
             if let Some(st) = app_handle.try_state::<AppState>() {
                 tauri::async_runtime::block_on(async {
                     let _ = stop_instant_internal(app_handle, &st, true).await;

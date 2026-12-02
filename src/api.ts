@@ -29,6 +29,7 @@ export const api = {
   getSettings: () => invoke<AppSettings>("get_settings"),
   updateSettings: (settings: AppSettings) =>
     invoke<AppSettings>("update_settings", { settings }),
+  sendTestNotification: () => invoke<string>("send_test_notification"),
   saveCustomProfile: (profile: CustomProfile) =>
     invoke<AppSettings>("save_custom_profile", { profile }),
   deleteCustomProfile: (profileId: string) =>

@@ -56,14 +56,14 @@
 - **Domain Listesi / Blacklist (`--blacklist`):** Yalnızca seçili alan adlarına DPI atlatma uygular; hazır **Discord, Roblox, Pastebin & Medya** paketleri + özel domain ekleme desteği.
 - **Dahili DNS Yönlendirme Seçici:** Yandex DNS (Port 1253 — varsayılan), Cloudflare, Google, AdGuard veya Özel IPv4/IPv6 + Port.
 - **İki Çalışma Modu & Akıllı Otomasyon:**
-  - **Anlık Mod + Dinamik Sistem Tepsisi İkonu:** Gizli süreçle çalışır; tepsi ikonu bağlı, pasif ve test durumlarına göre monokrom durum rozetiyle canlı olarak değişir ve sağ tık menüsünden pencereyi açmadan profil değiştirilebilir.
-  - **UAC'siz Başlangıç & Watchdog:** Görev Zamanlayıcı ile Windows açılışında tepside sessiz başlar, otomatik bağlanır ve motor beklenmedik kapanırsa otomatik yeniden başlatır.
+  - **Anlık Mod + Dinamik Sistem Tepsisi İkonu & Global Kısayol:** Gizli süreçle çalışır; tepsi ikonu bağlı, pasif ve test durumlarına göre monokrom durum rozetiyle canlı değişir. Özelleştirilebilir global kısayolla (varsayılan `Ctrl+Alt+P`) pencere arka plandayken tek hamlede bağlanıp kesebilirsiniz.
+  - **UAC'siz Başlangıç, Watchdog & İsteğe Bağlı Masaüstü Bildirimleri:** Görev Zamanlayıcı ile Windows açılışında tepside sessiz başlar, motor beklenmedik kapanırsa Watchdog ile toparlar ve isteğe bağlı Windows bildirimleriyle (Watchdog, bağlantı kopması, yeni güncelleme) haber verir.
   - **Windows Servisi Modu:** Çekirdek dosyaları kalıcı `%ProgramData%\peepDPI` dizinine yerleştirerek otomatik başlayan servis kurar; klasör taşınsa dahi servis bozulmaz. Tek tıkla `GoodbyeDPI`, `WinDivert` ve `WinDivert14` servislerini tamamen temizler.
 - **Çoklu Hedef & Özel Profil Destekli Akıllı Profil Testi:** Hazır ve özel profilleri sırayla başlatıp seçtiğiniz birden fazla hedefe (Discord, Roblox, Pastebin, YouTube, GitHub veya özel URL'ler) paralel bağlanarak en yüksek skorlu ve en hızlı profili bulur.
 - **Windows Adaptör DNS & Şifreli DNS (DoH) Değiştirici:** Aktif Wi-Fi/Ethernet adaptörüne tek tıkla standart DNS veya Windows 11'de yerleşik **DNS-over-HTTPS (Cloudflare, Google, AdGuard, Quad9)** şifrelemesi uygular, DHCP'ye sıfırlar ve DNS önbelleğini temizler.
 - **Sistem Tanı, Defender Dışlama Yardımcısı & Tek Tıkla Acil Ağ Kurtarma:** Yönetici yetkisi, WinDivert dosya bütünlüğü, Kaspersky/antivirüs çakışması denetimi; kullanıcı onaylı Windows Defender klasör dışlama yardımcısı ve 5 adımlı Acil Ağ Kurtarma aracı.
 - **Telemetrisiz Uygulama İçi Hata Bildirimi:** Sıfır telemetri ilkesiyle çalışır; sistem hatasına göre başlık ve açıklamayı otomatik hazırlar, logları yalnızca kullanıcı izniyle maskelenmiş biçimde ekler.
-- **Canlı GitHub Releases & Silmeden Yerinde Güncelleyici:** Güncelleme notları doğrudan bu deponun [Releases](https://github.com/1emircanturan/peepdpi/releases) bölümünden canlı çekilir; yeni sürümler `SHA256SUMS.txt` ile bütünlüğü doğrulanır, uygulama kaldırılmadan sessizce üzerine kurulur ve otomatik olarak yeniden başlatılır.
+- **Temiz Sürüm Notları Görüntüleyicisi & Silmeden Yerinde Güncelleyici:** Güncelleme notları doğrudan bu deponun [Releases](https://github.com/1emircanturan/peepdpi/releases) bölümünden canlı çekilip düzenli ve katlanabilir kartlarla sunulur; yeni sürümler `SHA256SUMS.txt` ile bütünlüğü doğrulanır, uygulama kaldırılmadan sessizce üzerine kurulur ve otomatik olarak yeniden başlatılır.
 
 ---
 

@@ -68,6 +68,12 @@ export interface AppSettings {
   startMinimizedToTray: boolean;
   watchdogEnabled: boolean;
   onboardingCompleted: boolean;
+  hotkeyEnabled: boolean;
+  hotkeyShortcut: string;
+  notificationsEnabled: boolean;
+  notifyOnWatchdog: boolean;
+  notifyOnDisconnect: boolean;
+  notifyOnUpdate: boolean;
 }
 
 export interface LogEntry {
@@ -101,6 +107,9 @@ export interface AppStatus {
   testing: boolean;
   autostartEnabled: boolean;
   watchdogRestarts: number;
+  hotkeyRegistered: boolean;
+  hotkeyShortcut: string;
+  hotkeyError: string | null;
 }
 
 export interface ProfileTestResult {
