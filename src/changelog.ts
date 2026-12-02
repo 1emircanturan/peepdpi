@@ -1,11 +1,26 @@
 import type { GithubRelease } from "./types";
 
-export const APP_VERSION = "1.0.5";
+export const APP_VERSION = "1.0.6";
 export const GITHUB_REPO_SLUG = "1emircanturan/peepdpi";
 export const GITHUB_REPO_URL = `https://github.com/${GITHUB_REPO_SLUG}`;
 export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases`;
 
 export const FALLBACK_RELEASES: GithubRelease[] = [
+  {
+    tagName: "v1.0.6",
+    name: "peepDPI v1.0.6 — Uyku/Ağ Otomatik Yenileme, Ayar Yedekleme & Pencere Konumu Hatırlama",
+    body: [
+      "### Yenilikler",
+      "- **Uyku Modu & Ağ Değişikliğinde Otomatik Yenileme:** Bilgisayar uykudan uyandığında veya Wi-Fi/Ethernet ağı değiştiğinde donabilen WinDivert motorunu ek işlem veya paket harcamadan otomatik algılayıp tazeler.",
+      "- **Ayarları Yedekle / Geri Yükle (JSON) & Fabrika Sıfırlama:** Tüm özel profilleri, Blacklist listenizi, DNS ve global kısayol tercihlerinizi tek `.json` dosyasıyla dışa/içe aktarabilir ve tek tıkla varsayılana sıfırlayabilirsiniz.",
+      "- **Pencere Boyutu & Konumunu Hatırlama:** peepDPI son pencere boyutunuzu, ekran konumunuzu ve tam ekran durumunu kalıcı olarak hatırlar; çıkarılan ikinci monitörlerde otomatik ortalar.",
+      "- **Güncel Arayüz Ekran Görüntüleri:** README ve dokümantasyon yeni DoH, Çoklu Hedef Test, İlk Kurulum Sihirbazı, Sürüm Notları ve Otomasyon/Kısayol ekran görüntüleriyle yenilendi.",
+    ].join("\n"),
+    publishedAt: "2026-12-02T19:30:00Z",
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.6`,
+    prerelease: false,
+    assets: [],
+  },
   {
     tagName: "v1.0.5",
     name: "peepDPI v1.0.5 — Global Kısayol Tuşu, Masaüstü Bildirimleri & Yeni Sürüm Notları",
@@ -16,7 +31,7 @@ export const FALLBACK_RELEASES: GithubRelease[] = [
       "- **Temiz ve Katlanabilir Sürüm Notları Görüntüleyicisi:** Uygulama içi Güncelleme Notları ekranı gereksiz ham markdown ve hash bloklarını ayıklayarak en güncel sürümü öne çıkaran, geçmiş sürümleri katlanabilir kartlarla sunan düzenli bir görünüme kavuştu.",
       "- **Kesintiye Dayanıklı Güncelleme Denetimi:** Güncelleyici `/releases/latest` ve `/releases` uçlarını paralel birleştirerek GitHub indeks gecikmelerinden etkilenmez.",
     ].join("\n"),
-    publishedAt: "2026-12-02T21:15:00Z",
+    publishedAt: "2026-12-02T18:30:00Z",
     htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.5`,
     prerelease: false,
     assets: [],
@@ -32,7 +47,7 @@ export const FALLBACK_RELEASES: GithubRelease[] = [
       "- **Windows Defender Dışlama Yardımcısı & Tek Tıkla Acil Ağ Kurtarma:** Tanı ekranına kullanıcı onaylı Defender klasör dışlama yönetimi ve Anlık Mod + Servis + WinDivert + DoH + Adaptör DNS + Önbelleği sıfırlayan 5 adımlı kurtarma aracı eklendi.",
       "- **Dinamik Sistem Tepsisi İkonu:** Sistem tepsisi ikonu bağlı, pasif ve test durumlarına göre monokrom durum rozetiyle canlı olarak değişir.",
     ].join("\n"),
-    publishedAt: "2026-12-02T19:30:00Z",
+    publishedAt: "2026-12-02T17:15:00Z",
     htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.4`,
     prerelease: false,
     assets: [],

@@ -54,6 +54,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   autoConnectOnLaunch: false,
   startMinimizedToTray: false,
   watchdogEnabled: true,
+  autoRecoverNetwork: true,
   onboardingCompleted: true,
   hotkeyEnabled: true,
   hotkeyShortcut: "Ctrl+Alt+P",
@@ -85,6 +86,10 @@ function mergeSettings(raw: Partial<AppSettings>): AppSettings {
     startMinimizedToTray: Boolean(raw.startMinimizedToTray),
     watchdogEnabled:
       typeof raw.watchdogEnabled === "boolean" ? raw.watchdogEnabled : true,
+    autoRecoverNetwork:
+      typeof raw.autoRecoverNetwork === "boolean"
+        ? raw.autoRecoverNetwork
+        : true,
     onboardingCompleted:
       typeof raw.onboardingCompleted === "boolean"
         ? raw.onboardingCompleted
@@ -842,6 +847,61 @@ export default function App() {
     }
   }, [showToast]);
 
+  const handleExportSettings = useCallback(async () => {
+    try {
+      const json = await api.exportSettingsJson();
+      const blob = new Blob([json], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const stamp = new Date().toISOString().slice(0, 10);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `peepdpi-yedek-${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(
+        "success",
+        `Ayarlar dışa aktarıldı (peepdpi-yedek-${stamp}.json).`
+      );
+    } catch (e) {
+      showToast("error", String(e));
+    }
+  }, [showToast]);
+
+  const handleImportSettings = useCallback(
+    async (jsonText: string) => {
+      try {
+        const next = await api.importSettingsJson(jsonText);
+        const merged = mergeSettings(next);
+        setSettings(merged);
+        await Promise.all([
+          refreshProfiles(merged.selectedProfileId),
+          refreshStatus(),
+        ]);
+        showToast("success", "Ayar yedeği doğrulandı ve başarıyla geri yüklendi.");
+      } catch (e) {
+        showToast("error", String(e));
+      }
+    },
+    [refreshProfiles, refreshStatus, showToast]
+  );
+
+  const handleResetSettings = useCallback(async () => {
+    try {
+      const next = await api.resetSettingsToDefault();
+      const merged = mergeSettings(next);
+      setSettings(merged);
+      await Promise.all([
+        refreshProfiles(merged.selectedProfileId),
+        refreshStatus(),
+      ]);
+      showToast("success", "Tüm yerel ayarlar fabrika varsayılanlarına sıfırlandı.");
+    } catch (e) {
+      showToast("error", String(e));
+    }
+  }, [refreshProfiles, refreshStatus, showToast]);
+
   const handleClearLogs = useCallback(async () => {
     await api.clearLogs();
     setLogs([]);
@@ -1054,6 +1114,9 @@ export default function App() {
               onNavigate={setActiveTab}
               onOpenOnboarding={() => setShowOnboarding(true)}
               onSendTestNotification={handleSendTestNotification}
+              onExportSettings={handleExportSettings}
+              onImportSettings={handleImportSettings}
+              onResetSettings={handleResetSettings}
             />
           )}
 

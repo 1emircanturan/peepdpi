@@ -13,7 +13,7 @@ use models::{
     AppSettings, AppStatus, BugReportBuildResult, BugReportSubmission, BugReportSuggestion,
     ConnectionProbeResult, CustomProfile, DefenderExclusionStatus, DiagnosticsReport, DnsPreset,
     DohStatus, EmergencyRecoveryReport, GithubRelease, LogEntry, NetworkAdapterInfo, Profile,
-    ProfileTestResult, RecoveryStepResult, UpdateCheckResult,
+    ProfileTestResult, RecoveryStepResult, SettingsBackupEnvelope, UpdateCheckResult, WindowBounds,
 };
 use profiles::{
     blacklist_file_path, build_profile_args, find_profile_in, format_args_preview,
@@ -22,17 +22,21 @@ use profiles::{
 };
 use state::AppState;
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 use std::time::Duration;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
+use tauri::{
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, RunEvent, State, WebviewWindow,
+    WindowEvent,
+};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tray_icons::TrayVisualState;
 
 const TRAY_ID: &str = "peepdpi-tray";
 const MAX_WATCHDOG_RETRIES: u32 = 5;
 static LAST_TRAY_VISUAL: AtomicU8 = AtomicU8::new(255);
+static WINDOW_BOUNDS_SAVE_GEN: AtomicU64 = AtomicU64::new(0);
 static LAST_NOTIFIED_UPDATE: std::sync::OnceLock<std::sync::Mutex<Option<String>>> =
     std::sync::OnceLock::new();
 
@@ -535,6 +539,168 @@ async fn send_test_notification(
         "Test masaüstü bildirimi Windows bildirim merkezine gönderildi.",
     );
     Ok("Test bildirimi gönderildi.".into())
+}
+
+fn parse_and_sanitize_settings_backup(
+    raw_json: &str,
+    existing_bounds: Option<WindowBounds>,
+) -> Result<AppSettings, String> {
+    let trimmed = raw_json.trim().trim_start_matches('\u{feff}');
+    if trimmed.is_empty() {
+        return Err("Yedek dosyası boş.".into());
+    }
+
+    let mut imported = if let Ok(env) = serde_json::from_str::<SettingsBackupEnvelope>(trimmed) {
+        env.settings
+    } else if let Ok(direct) = serde_json::from_str::<AppSettings>(trimmed) {
+        direct
+    } else {
+        return Err(
+            "Geçersiz peepDPI yedek dosyası formatı. Lütfen geçerli bir JSON yedeği seçin.".into(),
+        );
+    };
+
+    // Sanitize custom profiles (security validation)
+    let mut clean_profiles: Vec<CustomProfile> = Vec::new();
+    for mut cp in imported.custom_profiles {
+        let name = cp.name.trim().to_string();
+        if name.is_empty() {
+            continue;
+        }
+        let validated = validate_custom_args(&cp.args)?;
+        cp.name = name;
+        cp.args = validated.join(" ");
+        if cp.short_label.trim().is_empty() {
+            cp.short_label = cp.name.chars().take(16).collect();
+        } else {
+            cp.short_label = cp.short_label.trim().to_string();
+        }
+        cp.description = cp.description.trim().to_string();
+        if cp.id.trim().is_empty() {
+            cp.id = format!("custom_{}", clean_profiles.len() + 1);
+        }
+        clean_profiles.push(cp);
+    }
+    imported.custom_profiles = clean_profiles;
+
+    // Sanitize blacklist domains
+    let mut clean_domains: Vec<String> = imported
+        .blacklist_domains
+        .iter()
+        .filter_map(|d| sanitize_domain(d))
+        .collect();
+    clean_domains.sort();
+    clean_domains.dedup();
+    imported.blacklist_domains = clean_domains;
+
+    // Validate selected profile exists in built-ins or imported custom profiles
+    if find_profile_in(&imported.selected_profile_id, &imported.custom_profiles).is_none() {
+        imported.selected_profile_id = "turkey_default".into();
+    }
+
+    // Validate theme & run mode
+    if !matches!(imported.theme.as_str(), "dark" | "light" | "system") {
+        imported.theme = "dark".into();
+    }
+    if !matches!(imported.run_mode.as_str(), "instant" | "service") {
+        imported.run_mode = "instant".into();
+    }
+
+    // Validate global hotkey shortcut
+    if let Ok((_, _, canonical)) = hotkey::parse_shortcut(&imported.hotkey_shortcut) {
+        imported.hotkey_shortcut = canonical;
+    } else {
+        imported.hotkey_shortcut = "Ctrl+Alt+P".into();
+    }
+
+    imported.onboarding_completed = true;
+    if imported.window_bounds.is_none() {
+        imported.window_bounds = existing_bounds;
+    }
+
+    Ok(imported)
+}
+
+#[tauri::command]
+fn export_settings_json(state: State<'_, AppState>) -> Result<String, String> {
+    let settings = state.settings.lock().unwrap().clone();
+    let envelope = SettingsBackupEnvelope {
+        format: "peepdpi-backup-v1".into(),
+        app_version: updater::CURRENT_VERSION.to_string(),
+        exported_at: Utc::now().to_rfc3339(),
+        settings,
+    };
+    serde_json::to_string_pretty(&envelope)
+        .map_err(|e| format!("Yedek JSON oluşturulamadı: {e}"))
+}
+
+#[tauri::command]
+async fn import_settings_json(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    json_text: String,
+) -> Result<AppSettings, String> {
+    let existing_bounds = state.settings.lock().unwrap().window_bounds.clone();
+    let imported = parse_and_sanitize_settings_backup(&json_text, existing_bounds)?;
+
+    save_settings(&imported)?;
+    *state.settings.lock().unwrap() = imported.clone();
+
+    let _ = hotkey::update_hotkey(imported.hotkey_enabled, imported.hotkey_shortcut.clone());
+    let is_active = state
+        .process
+        .try_lock()
+        .map(|g| g.child.is_some())
+        .unwrap_or(false);
+    rebuild_tray_menu(&app, is_active, None);
+
+    let _ = app.emit("settings-changed", &imported);
+    let status = build_status(&app, &state).await;
+    let _ = app.emit("status-changed", &status);
+    state.push_log(
+        &app,
+        "success",
+        "Ayarlar",
+        format!(
+            "Ayarlar yedekten geri yüklendi ({} özel profil, {} Blacklist kaydı).",
+            imported.custom_profiles.len(),
+            imported.blacklist_domains.len()
+        ),
+    );
+    Ok(imported)
+}
+
+#[tauri::command]
+async fn reset_settings_to_default(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<AppSettings, String> {
+    let existing_bounds = state.settings.lock().unwrap().window_bounds.clone();
+    let mut defaults = AppSettings::default();
+    defaults.onboarding_completed = true;
+    defaults.window_bounds = existing_bounds;
+
+    save_settings(&defaults)?;
+    *state.settings.lock().unwrap() = defaults.clone();
+
+    let _ = hotkey::update_hotkey(defaults.hotkey_enabled, defaults.hotkey_shortcut.clone());
+    let is_active = state
+        .process
+        .try_lock()
+        .map(|g| g.child.is_some())
+        .unwrap_or(false);
+    rebuild_tray_menu(&app, is_active, None);
+
+    let _ = app.emit("settings-changed", &defaults);
+    let status = build_status(&app, &state).await;
+    let _ = app.emit("status-changed", &status);
+    state.push_log(
+        &app,
+        "warn",
+        "Ayarlar",
+        "Tüm uygulama ayarları fabrika varsayılanlarına sıfırlandı.",
+    );
+    Ok(defaults)
 }
 
 #[tauri::command]
@@ -1656,6 +1822,187 @@ fn spawn_watchdog(app: AppHandle) {
     });
 }
 
+fn capture_window_bounds(win: &WebviewWindow) -> Option<WindowBounds> {
+    if win.is_minimized().unwrap_or(false) {
+        return None;
+    }
+    let pos = win.outer_position().ok()?;
+    let size = win.inner_size().ok()?;
+    if pos.x <= -10000 || pos.y <= -10000 || size.width < 500 || size.height < 400 {
+        return None;
+    }
+    Some(WindowBounds {
+        x: pos.x,
+        y: pos.y,
+        width: size.width,
+        height: size.height,
+        maximized: win.is_maximized().unwrap_or(false),
+    })
+}
+
+fn persist_window_bounds_now(app: &AppHandle, bounds: WindowBounds) {
+    if let Some(st) = app.try_state::<AppState>() {
+        let mut s = st.settings.lock().unwrap();
+        if s.window_bounds.as_ref() != Some(&bounds) {
+            s.window_bounds = Some(bounds);
+            let _ = save_settings(&s);
+        }
+    }
+}
+
+fn schedule_window_bounds_save(app: AppHandle) {
+    let gen = WINDOW_BOUNDS_SAVE_GEN.fetch_add(1, Ordering::SeqCst) + 1;
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(650)).await;
+        if WINDOW_BOUNDS_SAVE_GEN.load(Ordering::SeqCst) != gen {
+            return;
+        }
+        if let Some(win) = app.get_webview_window("main") {
+            if let Some(bounds) = capture_window_bounds(&win) {
+                persist_window_bounds_now(&app, bounds);
+            }
+        }
+    });
+}
+
+fn restore_window_bounds(win: &WebviewWindow, bounds: &WindowBounds) {
+    if bounds.width < 900 || bounds.height < 620 || bounds.width > 4096 || bounds.height > 2560 {
+        return;
+    }
+
+    let mut visible_on_any_monitor = false;
+    if let Ok(monitors) = win.available_monitors() {
+        for m in monitors {
+            let mpos = m.position();
+            let msize = m.size();
+            let right = mpos.x + msize.width as i32;
+            let bottom = mpos.y + msize.height as i32;
+            let cx = bounds.x + (bounds.width as i32 / 2);
+            let cy = bounds.y + 40;
+            if cx >= mpos.x && cx <= right && cy >= mpos.y && cy <= bottom {
+                visible_on_any_monitor = true;
+                break;
+            }
+        }
+    }
+
+    let _ = win.set_size(PhysicalSize::new(bounds.width, bounds.height));
+    if visible_on_any_monitor {
+        let _ = win.set_position(PhysicalPosition::new(bounds.x, bounds.y));
+    } else {
+        let _ = win.center();
+    }
+    if bounds.maximized {
+        let _ = win.maximize();
+    }
+}
+
+fn spawn_network_sleep_monitor(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let mut prev_wall = Utc::now();
+        let mut prev_ip = system::detect_primary_route_ipv4();
+        let mut was_offline_while_running = false;
+
+        loop {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            let now = Utc::now();
+            let wall_delta = (now - prev_wall).num_seconds();
+            prev_wall = now;
+
+            let Some(st) = app.try_state::<AppState>() else {
+                break;
+            };
+            if st.testing.load(Ordering::SeqCst) || !st.is_admin {
+                prev_ip = system::detect_primary_route_ipv4();
+                continue;
+            }
+
+            let auto_recover = st.settings.lock().unwrap().auto_recover_network;
+            if !auto_recover {
+                prev_ip = system::detect_primary_route_ipv4();
+                was_offline_while_running = false;
+                continue;
+            }
+
+            let (desired_running, desired_profile) = {
+                let guard = st.process.lock().await;
+                (guard.desired_running, guard.desired_profile_id.clone())
+            };
+
+            let curr_ip = system::detect_primary_route_ipv4();
+
+            if !desired_running {
+                prev_ip = curr_ip;
+                was_offline_while_running = false;
+                continue;
+            }
+
+            let Some(pid) = desired_profile else {
+                prev_ip = curr_ip;
+                continue;
+            };
+
+            // 1. Sleep / Hibernate wake detection (wall clock jumped >= 25s across a 5s sleep)
+            if wall_delta >= 25 {
+                st.push_log(
+                    &app,
+                    "warn",
+                    "Ağ İzleyici",
+                    format!(
+                        "Sistem uykudan uyandı ({wall_delta}s) — WinDivert ve DPI motoru otomatik tazeleniyor..."
+                    ),
+                );
+                tokio::time::sleep(Duration::from_millis(2500)).await;
+                prev_ip = system::detect_primary_route_ipv4();
+                was_offline_while_running = prev_ip.is_none();
+                if start_instant_internal(&app, &st, &pid, true).await.is_ok() {
+                    notify_if_allowed(
+                        &st,
+                        "watchdog",
+                        "peepDPI — Uyku Sonrası Yenilendi",
+                        "Bilgisayar uykudan uyandıktan sonra DPI motoru otomatik tazelendi.",
+                    );
+                }
+                continue;
+            }
+
+            // 2. Network interface / route IP switch or reconnect detection
+            if curr_ip.is_none() {
+                was_offline_while_running = true;
+                continue;
+            }
+
+            let ip_changed = prev_ip.is_some() && prev_ip != curr_ip;
+            if ip_changed || was_offline_while_running {
+                let old_label = prev_ip.clone().unwrap_or_else(|| "çevrimdışı".into());
+                let new_label = curr_ip.clone().unwrap_or_default();
+                prev_ip = curr_ip;
+                was_offline_while_running = false;
+
+                st.push_log(
+                    &app,
+                    "warn",
+                    "Ağ İzleyici",
+                    format!(
+                        "Ağ değişikliği algılandı ({old_label} → {new_label}) — DPI motoru otomatik yenileniyor..."
+                    ),
+                );
+                tokio::time::sleep(Duration::from_millis(1500)).await;
+                if start_instant_internal(&app, &st, &pid, true).await.is_ok() {
+                    notify_if_allowed(
+                        &st,
+                        "watchdog",
+                        "peepDPI — Ağ Değişikliği Toparlandı",
+                        format!("Yeni ağ bağlantısına ({new_label}) geçildi ve motor yenilendi."),
+                    );
+                }
+            } else {
+                prev_ip = curr_ip;
+            }
+        }
+    });
+}
+
 fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("peepDPI — Durduruldu")
@@ -1770,6 +2117,7 @@ pub fn run() {
         .setup(move |app| {
             setup_tray(app.handle())?;
             spawn_watchdog(app.handle().clone());
+            spawn_network_sleep_monitor(app.handle().clone());
 
             let cli_args: Vec<String> = std::env::args().collect();
             let cli_minimized = cli_args.iter().any(|a| a == "--minimized");
@@ -1931,6 +2279,12 @@ pub fn run() {
                 }
             }
 
+            if let Some(ref bounds) = saved.window_bounds {
+                if let Some(win) = app.get_webview_window("main") {
+                    restore_window_bounds(&win, bounds);
+                }
+            }
+
             if cli_updated {
                 if let Some(win) = app.get_webview_window("main") {
                     let _ = win.show();
@@ -1967,8 +2321,16 @@ pub fn run() {
 
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
+        .on_window_event(|window, event| match event {
+            WindowEvent::Resized(_) | WindowEvent::Moved(_) => {
+                schedule_window_bounds_save(window.app_handle().clone());
+            }
+            WindowEvent::CloseRequested { api, .. } => {
+                if let Some(win) = window.app_handle().get_webview_window("main") {
+                    if let Some(bounds) = capture_window_bounds(&win) {
+                        persist_window_bounds_now(window.app_handle(), bounds);
+                    }
+                }
                 let minimize_to_tray = window
                     .app_handle()
                     .try_state::<AppState>()
@@ -1988,12 +2350,16 @@ pub fn run() {
                     }
                 }
             }
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             get_profiles,
             get_dns_presets_cmd,
             get_settings,
             update_settings,
+            export_settings_json,
+            import_settings_json,
+            reset_settings_to_default,
             send_test_notification,
             save_custom_profile,
             delete_custom_profile,
@@ -2044,4 +2410,48 @@ pub fn run() {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_backup_import_sanitizes_and_validates() {
+        let mut s = AppSettings::default();
+        s.theme = "light".into();
+        s.blacklist_domains = vec![
+            "https://Discord.com/channels".into(),
+            "discord.com".into(),
+            "not a valid domain!!".into(),
+        ];
+        s.hotkey_shortcut = "invalid".into();
+        let envelope = SettingsBackupEnvelope {
+            format: "peepdpi-backup-v1".into(),
+            app_version: "1.0.6".into(),
+            exported_at: "2026-12-02T19:00:00Z".into(),
+            settings: s,
+        };
+        let raw = serde_json::to_string(&envelope).unwrap();
+        let parsed = parse_and_sanitize_settings_backup(&raw, None).unwrap();
+        assert_eq!(parsed.theme, "light");
+        assert_eq!(parsed.blacklist_domains, vec!["discord.com".to_string()]);
+        assert_eq!(parsed.hotkey_shortcut, "Ctrl+Alt+P");
+        assert!(parsed.onboarding_completed);
+    }
+
+    #[test]
+    fn test_backup_import_rejects_shell_injection_in_custom_profile() {
+        let mut s = AppSettings::default();
+        s.custom_profiles.push(CustomProfile {
+            id: "bad".into(),
+            name: "Bad".into(),
+            short_label: "Bad".into(),
+            description: "".into(),
+            args: "-5 && calc.exe".into(),
+            uses_dns_redir: true,
+        });
+        let raw = serde_json::to_string(&s).unwrap();
+        assert!(parse_and_sanitize_settings_backup(&raw, None).is_err());
+    }
 }

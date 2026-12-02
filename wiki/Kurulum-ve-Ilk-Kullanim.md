@@ -32,10 +32,10 @@ Yeni bir kurulumda peepDPI'yı ilk kez açtığınızda **3 adımlı İlk Kurulu
   - **Pasif (Bağlı Değil):** Sönükleştirilmiş monokrom logo + boş gri halka rozeti.
   - **Test Sürüyor:** Beyaz halka ve merkez nokta göstergesi.
 - Sağ tık menüsünden anlık durumu görebilir, pencereyi açmadan profil değiştirebilirsiniz.
-- **Watchdog:** Motor beklenmedik şekilde kapanırsa otomatik olarak yeniden başlatır (en fazla 5 deneme).
+- **Watchdog & Uyku/Ağ Değişikliğinde Otomatik Yenileme:** Motor beklenmedik şekilde kapanırsa Watchdog otomatik olarak yeniden başlatır (en fazla 5 deneme). Ayrıca bilgisayar Uyku/Hazırda Beklet modundan uyandığında veya Wi-Fi/Ethernet ağı değiştiğinde peepDPI bunu otomatik algılayarak WinDivert bağlantısını sorunsuzca tazeler.
 - **Özelleştirilebilir Global Kısayol Tuşu:** **Ayarlar → Otomasyon & Kısayol** altından varsayılan `Ctrl+Alt+P` veya kendi belirlediğiniz tuş kombinasyonuyla pencere arka planda ya da tepsideyken tek hamlede bağlanıp bağlantıyı kesebilirsiniz.
-- **İsteğe Bağlı Masaüstü Bildirimleri:** Aynı sekmeden Watchdog toparlama, bağlantı kopması/kısayol geçişi ve yeni sürüm bildirimlerini ayrı ayrı açıp kapatabilir ve test bildirimi gönderebilirsiniz.
-- **UAC'siz Başlangıç:** **Ayarlar → Otomasyon & Kısayol** altından Windows Görev Zamanlayıcı ile bilgisayar açıldığında UAC onayı istemeden tepside sessiz başlama ve otomatik bağlanma etkinleştirilebilir.
+- **İsteğe Bağlı Masaüstü Bildirimleri:** Aynı sekmeden Watchdog/Ağ toparlama, bağlantı kopması/kısayol geçişi ve yeni sürüm bildirimlerini ayrı ayrı açıp kapatabilir ve test bildirimi gönderebilirsiniz.
+- **UAC'siz Başlangıç & Pencere Konumu Hatırlama:** **Ayarlar → Otomasyon & Kısayol** altından Windows Görev Zamanlayıcı ile bilgisayar açıldığında UAC onayı istemeden tepside sessiz başlama etkinleştirilebilir. Pencere boyutu, ekran konumu ve tam ekran durumu otomatik hatırlanır (çıkarılan ikinci ekranlarda ana ekrana ortalanır).
 
 ### Windows Servisi Modu
 - Çekirdek dosyaları kalıcı `%ProgramData%\peepDPI` dizinine yerleştirir ve otomatik başlayan `GoodbyeDPI` Windows servisi kurar.
@@ -44,7 +44,16 @@ Yeni bir kurulumda peepDPI'yı ilk kez açtığınızda **3 adımlı İlk Kurulu
 
 ---
 
-## 4. Otomatik Güncelleme
+## 4. Ayarları Yedekleme, Geri Yükleme ve Fabrika Sıfırlama
+
+**Ayarlar → Genel & Test → Yedekleme & Fabrika Ayarlarına Sıfırlama** bölümünden:
+- **Dışa Aktar (.json):** Seçili profil, özel profiller, Blacklist alan adları, dahili DNS, global kısayol ve tüm tercihlerinizi tek bir `.json` yedeğine kaydedebilirsiniz.
+- **Yedekten Geri Yükle:** Format veya bilgisayar değişikliği sonrasında `.json` yedeğinizi seçerek tüm yapılandırmanızı güvenlik doğrulamasıyla tek tıkla geri yükleyebilirsiniz.
+- **Fabrika Ayarlarına Sıfırla:** Onaylı tek tıkla tüm yerel ayarları, özel profilleri, Blacklist kurallarını ve pencere konumunu varsayılana döndürebilirsiniz.
+
+---
+
+## 5. Otomatik Güncelleme
 
 - Yeni bir sürüm yayımlandığında peepDPI uygulama içinde bildirim gösterir.
 - **Güncelle ve Yeniden Başlat** butonuna tıkladığınızda:

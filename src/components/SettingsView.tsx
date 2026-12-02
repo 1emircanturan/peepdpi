@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  AlertTriangle,
   Bell,
   Check,
   Copy,
   Download,
   ExternalLink,
+  FileDown,
+  FileUp,
   History,
   Keyboard,
   Loader2,
@@ -12,6 +15,7 @@ import {
   Moon,
   Palette,
   RefreshCw,
+  RotateCcw,
   Server,
   ShieldCheck,
   SlidersHorizontal,
@@ -49,6 +53,9 @@ interface SettingsViewProps {
   onNavigate: (tab: TabId) => void;
   onOpenOnboarding: () => void;
   onSendTestNotification: () => Promise<void>;
+  onExportSettings: () => Promise<void>;
+  onImportSettings: (jsonText: string) => Promise<void>;
+  onResetSettings: () => Promise<void>;
 }
 
 type SettingsSubTab = "appearance" | "automation" | "general" | "updates";
@@ -161,6 +168,9 @@ export function SettingsView({
   onNavigate,
   onOpenOnboarding,
   onSendTestNotification,
+  onExportSettings,
+  onImportSettings,
+  onResetSettings,
 }: SettingsViewProps) {
   const [subTab, setSubTab] = useState<SettingsSubTab>("appearance");
   const [testUrlDraft, setTestUrlDraft] = useState(
@@ -171,6 +181,14 @@ export function SettingsView({
   const [autostartBusy, setAutostartBusy] = useState(false);
   const [recordingHotkey, setRecordingHotkey] = useState(false);
   const [notifTestBusy, setNotifTestBusy] = useState(false);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetBusy, setResetBusy] = useState(false);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setTestUrlDraft(settings.testUrl || "https://discord.com");
+  }, [settings.testUrl]);
 
   useEffect(() => {
     if (!recordingHotkey) return;
@@ -224,6 +242,40 @@ export function SettingsView({
       await onToggleAutostart(val);
     } finally {
       setAutostartBusy(false);
+    }
+  };
+
+  const handleExport = async () => {
+    setBackupBusy(true);
+    try {
+      await onExportSettings();
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleImportFileChange = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setBackupBusy(true);
+    try {
+      const text = await file.text();
+      await onImportSettings(text);
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleConfirmReset = async () => {
+    setResetBusy(true);
+    try {
+      await onResetSettings();
+      setConfirmReset(false);
+    } finally {
+      setResetBusy(false);
     }
   };
 
@@ -388,6 +440,11 @@ export function SettingsView({
                 }
               />
             </div>
+
+            <div className="px-5 py-3 bg-zinc-50/70 dark:bg-black/40 text-[11px] text-zinc-500 dark:text-zinc-400 rounded-b-2xl">
+              Pencere boyutu, konumu ve tam ekran durumu her değiştiğinde otomatik
+              hatırlanır; ikinci ekran çıkarılırsa pencere güvenle ana ekrana ortalanır.
+            </div>
           </section>
         </div>
       )}
@@ -461,6 +518,26 @@ export function SettingsView({
                 checked={settings.watchdogEnabled}
                 onChange={(watchdogEnabled) =>
                   onUpdateSettings({ ...settings, watchdogEnabled })
+                }
+              />
+            </div>
+
+            {/* Sleep / Network Change Auto-Recover */}
+            <div className="p-5 flex items-center justify-between gap-4">
+              <div>
+                <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
+                  Uyku Modu &amp; Ağ Değişikliğinde Otomatik Yenileme
+                </h4>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  Bilgisayar uykudan uyandığında veya Wi-Fi / Ethernet ağı
+                  değiştiğinde WinDivert ve GoodbyeDPI bağlantısını otomatik
+                  tazeleyerek kopmaları önler.
+                </p>
+              </div>
+              <ToggleSwitch
+                checked={settings.autoRecoverNetwork}
+                onChange={(autoRecoverNetwork) =>
+                  onUpdateSettings({ ...settings, autoRecoverNetwork })
                 }
               />
             </div>
@@ -617,11 +694,11 @@ export function SettingsView({
                 <label className="flex items-center justify-between gap-3 cursor-pointer">
                   <div>
                     <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                      Watchdog Toparlama Bildirimleri
+                      Watchdog &amp; Ağ Toparlama Bildirimleri
                     </div>
                     <div className="text-[11px] text-zinc-500">
-                      Motor otomatik yeniden başlatıldığında veya deneme limiti
-                      dolduğunda bildirir.
+                      Motor otomatik yeniden başlatıldığında, uyku sonrası
+                      tazeleme yapıldığında veya deneme limiti dolduğunda bildirir.
                     </div>
                   </div>
                   <ToggleSwitch
@@ -675,6 +752,7 @@ export function SettingsView({
 
       {/* TAB 3: General & Test Preferences */}
       {subTab === "general" && (
+        <div className="space-y-4">
         <section className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800">
           <div className="px-5 py-3.5">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
@@ -798,6 +876,117 @@ export function SettingsView({
             </div>
           )}
         </section>
+
+        {/* Backup, Restore & Factory Reset Card */}
+        <section className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800">
+          <div className="px-5 py-3.5">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+              Yedekleme &amp; Fabrika Ayarlarına Sıfırlama
+            </h3>
+          </div>
+
+          <div className="p-5 flex flex-wrap items-center justify-between gap-4">
+            <div className="max-w-lg">
+              <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
+                Ayarları Yedekle / Geri Yükle (JSON)
+              </h4>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                Seçili profil, özel profiller, Blacklist alan adları, kısayol ve
+                tüm tercihlerinizi JSON dosyası olarak dışa aktarın veya
+                format sonrası tek tıkla geri yükleyin.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <input
+                ref={importInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={handleImportFileChange}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={handleExport}
+                disabled={backupBusy}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {backupBusy ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <FileDown className="w-3.5 h-3.5" />
+                )}
+                Dışa Aktar (.json)
+              </button>
+              <button
+                type="button"
+                onClick={() => importInputRef.current?.click()}
+                disabled={backupBusy}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-950 dark:text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <FileUp className="w-3.5 h-3.5" />
+                Yedekten Geri Yükle
+              </button>
+            </div>
+          </div>
+
+          <div className="p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="max-w-lg">
+                <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
+                  Fabrika Ayarlarına Sıfırla
+                </h4>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  Tüm ayarları, özel profilleri, Blacklist kurallarını ve
+                  pencere konumunu ilk kurulum varsayılanlarına döndürür.
+                </p>
+              </div>
+              {!confirmReset && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(true)}
+                  disabled={resetBusy}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-950 dark:text-white text-xs font-semibold transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Ayarları Sıfırla
+                </button>
+              )}
+            </div>
+
+            {confirmReset && (
+              <div className="rounded-xl bg-zinc-100 dark:bg-black border border-zinc-300 dark:border-zinc-700 p-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-start gap-2 text-xs text-zinc-800 dark:text-zinc-200">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    Özel profiller ve Blacklist dahil tüm yerel peepDPI
+                    ayarlarınız varsayılana sıfırlanacak. Devam edilsin mi?
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReset(false)}
+                    disabled={resetBusy}
+                    className="px-3 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
+                  >
+                    Vazgeç
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmReset}
+                    disabled={resetBusy}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    {resetBusy && <Loader2 className="w-3 h-3 animate-spin" />}
+                    Evet, Sıfırla
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+        </div>
       )}
 
       {/* TAB 4: Updates & About */}

@@ -1249,3 +1249,23 @@ Remove-MpPreference -ExclusionPath $env:PEEP_EXCL_PATH -ErrorAction Stop
         ))
     }
 }
+
+/// Zero-packet routing table query returning the local IPv4 address of the
+/// active default-route interface (changes immediately on Wi-Fi/Ethernet switch or reconnect).
+pub fn detect_primary_route_ipv4() -> Option<String> {
+    use std::net::UdpSocket;
+
+    for target in ["1.1.1.1:80", "8.8.8.8:80"] {
+        if let Ok(sock) = UdpSocket::bind("0.0.0.0:0") {
+            if sock.connect(target).is_ok() {
+                if let Ok(addr) = sock.local_addr() {
+                    let ip = addr.ip();
+                    if !ip.is_unspecified() && !ip.is_loopback() {
+                        return Some(ip.to_string());
+                    }
+                }
+            }
+        }
+    }
+    None
+}

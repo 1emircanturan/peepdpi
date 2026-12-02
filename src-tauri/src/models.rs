@@ -73,6 +73,26 @@ fn default_hotkey_shortcut() -> String {
     "Ctrl+Alt+P".to_string()
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowBounds {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    #[serde(default)]
+    pub maximized: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsBackupEnvelope {
+    pub format: String,
+    pub app_version: String,
+    pub exported_at: String,
+    pub settings: AppSettings,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
@@ -99,6 +119,8 @@ pub struct AppSettings {
     pub start_minimized_to_tray: bool,
     #[serde(default = "default_true")]
     pub watchdog_enabled: bool,
+    #[serde(default = "default_true")]
+    pub auto_recover_network: bool,
     #[serde(default)]
     pub onboarding_completed: bool,
     #[serde(default = "default_true")]
@@ -113,6 +135,8 @@ pub struct AppSettings {
     pub notify_on_disconnect: bool,
     #[serde(default = "default_true")]
     pub notify_on_update: bool,
+    #[serde(default)]
+    pub window_bounds: Option<WindowBounds>,
 }
 
 impl Default for AppSettings {
@@ -133,6 +157,7 @@ impl Default for AppSettings {
             auto_connect_on_launch: false,
             start_minimized_to_tray: false,
             watchdog_enabled: true,
+            auto_recover_network: true,
             onboarding_completed: false,
             hotkey_enabled: true,
             hotkey_shortcut: default_hotkey_shortcut(),
@@ -140,6 +165,7 @@ impl Default for AppSettings {
             notify_on_watchdog: true,
             notify_on_disconnect: true,
             notify_on_update: true,
+            window_bounds: None,
         }
     }
 }

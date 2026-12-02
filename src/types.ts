@@ -67,6 +67,7 @@ export interface AppSettings {
   autoConnectOnLaunch: boolean;
   startMinimizedToTray: boolean;
   watchdogEnabled: boolean;
+  autoRecoverNetwork: boolean;
   onboardingCompleted: boolean;
   hotkeyEnabled: boolean;
   hotkeyShortcut: string;

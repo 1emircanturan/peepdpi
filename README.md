@@ -38,27 +38,36 @@
 | :---: | :---: |
 | ![Kontrol Paneli Koyu Mod](./docs/screenshots/dashboard-dark.png) | ![Kontrol Paneli Açık Mod](./docs/screenshots/dashboard-light.png) |
 
-| Profiller, Özel Parametreler & DNS | Otomatik Profil Testi |
+| Profiller, Özel Parametreler & DNS | Çoklu Hedef & Özel Profil Testi |
 | :---: | :---: |
 | ![Profiller ve DNS](./docs/screenshots/profiles-dark.png) | ![Otomatik Profil Testi](./docs/screenshots/autotest-dark.png) |
 
-| Ayarlar | Hata Bildir (Sıfır Telemetri) |
+| Windows 11 Şifreli DNS (DoH) | Tanı, Defender Yardımcısı & Acil Kurtarma |
 | :---: | :---: |
-| ![Ayarlar](./docs/screenshots/settings-dark.png) | ![Hata Bildir](./docs/screenshots/bug-report-dark.png) |
+| ![Windows 11 Şifreli DNS](./docs/screenshots/adapter-dns-dark.png) | ![Tanı ve Acil Kurtarma](./docs/screenshots/diagnostics-dark.png) |
+
+| Otomasyon, Global Kısayol & Ağ Yenileme | Ayar Yedekleme (JSON) & Fabrika Sıfırlama |
+| :---: | :---: |
+| ![Otomasyon ve Global Kısayol](./docs/screenshots/settings-dark.png) | ![Ayar Yedekleme ve Sıfırlama](./docs/screenshots/settings-backup-dark.png) |
+
+| Temiz Sürüm Notları Görüntüleyicisi | Hata Bildir (Sıfır Telemetri) |
+| :---: | :---: |
+| ![Sürüm Notları](./docs/screenshots/changelog-dark.png) | ![Hata Bildir](./docs/screenshots/bug-report-dark.png) |
 
 ---
 
 ## Özellikler
 
-- **Minimalist Siyah & Beyaz Tasarım + Özel Başlık Çubuğu:** Açık Mod, Koyu Mod ve Windows Sistem Temasıyla birebir uyumlu çerçevesiz pencere çubuğu ve kalıcı tema kaydı.
+- **Minimalist Siyah & Beyaz Tasarım, Özel Başlık Çubuğu & Pencere Konumu Hatırlama:** Açık Mod, Koyu Mod ve Windows Sistem Temasıyla birebir uyumlu çerçevesiz pencere çubuğu; son pencere boyutunu, ekran konumunu ve tam ekran durumunu hatırlar (çıkarılan ikinci ekranlarda güvenle ana ekrana ortalar).
 - **3 Adımlı İlk Kurulum Sihirbazı:** İlk açılışta (ve istenirse Ayarlar'dan tekrar açılabilen) ortam kontrolü, çoklu hedef otomatik profil testi ve isteğe bağlı başlangıç/DoH ayarlarıyla 1 dakikada bağlantı rehberi.
 - **7 Hazır Türkiye & Superonline Profili + Özel Profil Oluşturucu:** Standart Türkiye + Alternatif 1–6 profillerinin yanı sıra kendi parametrelerinizle özel profiller oluşturup yönetebilirsiniz.
 - **Domain Listesi / Blacklist (`--blacklist`):** Yalnızca seçili alan adlarına DPI atlatma uygular; hazır **Discord, Roblox, Pastebin & Medya** paketleri + özel domain ekleme desteği.
 - **Dahili DNS Yönlendirme Seçici:** Yandex DNS (Port 1253 — varsayılan), Cloudflare, Google, AdGuard veya Özel IPv4/IPv6 + Port.
 - **İki Çalışma Modu & Akıllı Otomasyon:**
   - **Anlık Mod + Dinamik Sistem Tepsisi İkonu & Global Kısayol:** Gizli süreçle çalışır; tepsi ikonu bağlı, pasif ve test durumlarına göre monokrom durum rozetiyle canlı değişir. Özelleştirilebilir global kısayolla (varsayılan `Ctrl+Alt+P`) pencere arka plandayken tek hamlede bağlanıp kesebilirsiniz.
-  - **UAC'siz Başlangıç, Watchdog & İsteğe Bağlı Masaüstü Bildirimleri:** Görev Zamanlayıcı ile Windows açılışında tepside sessiz başlar, motor beklenmedik kapanırsa Watchdog ile toparlar ve isteğe bağlı Windows bildirimleriyle (Watchdog, bağlantı kopması, yeni güncelleme) haber verir.
+  - **UAC'siz Başlangıç, Watchdog, Uyku/Ağ Otomatik Yenileme & Bildirimler:** Görev Zamanlayıcı ile Windows açılışında tepside sessiz başlar, motor beklenmedik kapanırsa Watchdog ile toparlar, bilgisayar uykudan uyandığında veya Wi-Fi/Ethernet ağı değiştiğinde WinDivert filtresini otomatik tazeler ve isteğe bağlı Windows bildirimleriyle haber verir.
   - **Windows Servisi Modu:** Çekirdek dosyaları kalıcı `%ProgramData%\peepDPI` dizinine yerleştirerek otomatik başlayan servis kurar; klasör taşınsa dahi servis bozulmaz. Tek tıkla `GoodbyeDPI`, `WinDivert` ve `WinDivert14` servislerini tamamen temizler.
+- **Ayarları Yedekle / Geri Yükle (JSON) & Fabrika Ayarlarına Sıfırlama:** Tüm özel profilleri, Blacklist listesini, DNS ve global kısayol tercihlerini tek `.json` dosyası olarak dışa/içe aktarabilir (güvenlik doğrulamalı) ve onaylı tek tıkla fabrika varsayılanlarına dönebilirsiniz.
 - **Çoklu Hedef & Özel Profil Destekli Akıllı Profil Testi:** Hazır ve özel profilleri sırayla başlatıp seçtiğiniz birden fazla hedefe (Discord, Roblox, Pastebin, YouTube, GitHub veya özel URL'ler) paralel bağlanarak en yüksek skorlu ve en hızlı profili bulur.
 - **Windows Adaptör DNS & Şifreli DNS (DoH) Değiştirici:** Aktif Wi-Fi/Ethernet adaptörüne tek tıkla standart DNS veya Windows 11'de yerleşik **DNS-over-HTTPS (Cloudflare, Google, AdGuard, Quad9)** şifrelemesi uygular, DHCP'ye sıfırlar ve DNS önbelleğini temizler.
 - **Sistem Tanı, Defender Dışlama Yardımcısı & Tek Tıkla Acil Ağ Kurtarma:** Yönetici yetkisi, WinDivert dosya bütünlüğü, Kaspersky/antivirüs çakışması denetimi; kullanıcı onaylı Windows Defender klasör dışlama yardımcısı ve 5 adımlı Acil Ağ Kurtarma aracı.
