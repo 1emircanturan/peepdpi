@@ -3,6 +3,10 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   AppSettings,
   AppStatus,
+  BugReportBuildResult,
+  BugReportCategory,
+  BugReportSubmission,
+  BugReportSuggestion,
   ConnectionProbeResult,
   CustomProfile,
   DiagnosticsReport,
@@ -79,6 +83,15 @@ export const api = {
       checksumUrl: checksumUrl ?? null,
     }),
   openExternalUrl: (url: string) => invoke<void>("open_external_url", { url }),
+
+  getBugReportSuggestion: (category?: BugReportCategory) =>
+    invoke<BugReportSuggestion>("get_bug_report_suggestion", {
+      category: category ?? null,
+    }),
+  prepareBugReport: (submission: BugReportSubmission) =>
+    invoke<BugReportBuildResult>("prepare_bug_report", { submission }),
+  openBugReportIssue: (submission: BugReportSubmission) =>
+    invoke<BugReportBuildResult>("open_bug_report_issue", { submission }),
 
   onLogEntry: (cb: (entry: LogEntry) => void): Promise<UnlistenFn> =>
     listen<LogEntry>("log-entry", (e) => cb(e.payload)),

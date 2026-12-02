@@ -1,0 +1,24 @@
+# Sorun Giderme ve Sık Sorulan Sorular (SSS)
+
+## Antivirüs / Windows Defender Uyarısı Alıyorum
+`WinDivert.dll` ve `WinDivert64.sys` çekirdek seviyesinde ağ paketlerini işlediği için bazı antivirüsler bunu yanlış pozitif (false positive) olarak işaretleyebilir.
+- Dosyaların resmi olduğunu doğrulamak için [Releases](https://github.com/1emircanturan/peepdpi/releases/latest) sayfasındaki `SHA256SUMS.txt` ile hash karşılaştırması yapabilirsiniz.
+- Gerekirse kurulum klasörünü (`C:\Program Files\peepDPI`) ve servis kullanıyorsanız `C:\ProgramData\peepDPI` klasörünü dışlamalara ekleyin.
+
+## Kaspersky Kurulu ve Bağlantı Çalışmıyor
+Kaspersky antivirüs yazılımı (devre dışı bırakılsa bile) WinDivert çekirdek sürücüsünü engelleyebilir. peepDPI içindeki **Tanı & Loglar** sekmesi bu çakışmayı otomatik algılar. Çözüm için Kaspersky ağ koruması dışlamalarını kontrol etmeniz veya alternatif güvenlik çözümleri değerlendirmeniz gerekebilir.
+
+## Bazı Siteler Yavaş Açılıyor veya Açılmıyor
+- `--set-ttl` kullanan profiller bazı ISS'lerde veya oyun/banka sitelerinde gecikmeye yol açabilir.
+- **Çözüm 1:** TTL içermeyen **Alternatif 2** veya **Alternatif 4** profilini deneyin.
+- **Çözüm 2:** **Profiller & DNS → Blacklist** sekmesinden yalnızca engelli alan adlarını (ör. Discord, Roblox) seçerek diğer tüm siteleri DPI atlatma dışında bırakın.
+
+## Eski GoodbyeDPI / WinDivert Servisleri Çakışıyor
+Daha önce farklı bir GoodbyeDPI kurulumu veya `.bat` servisi kullandıysanız **Tanı & Loglar** sekmesindeki **WinDivert / Servis Temizle** butonuna tıklayarak `GoodbyeDPI`, `WinDivert` ve `WinDivert14` servislerini tek tıkla temizleyebilirsiniz.
+
+## Hata Nasıl Bildirilir?
+Bu depoda hata bildirimleri **yalnızca peepDPI uygulaması içindeki "Hata Bildir" menüsünden** kabul edilir:
+1. Sol menüden **Hata Bildir** sekmesini açın.
+2. Uygulama mevcut sistem durumunu ve varsa son hata kayıtlarını analiz ederek başlık ve açıklamayı otomatik hazırlar.
+3. İsterseniz **Sistem Tanı Özeti** ve **Hata Logları** eklerini açabilirsiniz (varsayılan kapalıdır, telemetri yoktur).
+4. **GitHub'da Hata Raporunu Aç** butonuna tıkladığınızda rapor ön izlemeli olarak tarayıcınızda açılır; kontrol edip gönderebilirsiniz.

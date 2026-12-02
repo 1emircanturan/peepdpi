@@ -1,3 +1,4 @@
+mod bug_report;
 mod models;
 mod profiles;
 mod state;
@@ -6,8 +7,9 @@ mod updater;
 
 use chrono::Utc;
 use models::{
-    AppSettings, AppStatus, ConnectionProbeResult, CustomProfile, DiagnosticsReport, DnsPreset,
-    GithubRelease, LogEntry, NetworkAdapterInfo, Profile, ProfileTestResult, UpdateCheckResult,
+    AppSettings, AppStatus, BugReportBuildResult, BugReportSubmission, BugReportSuggestion,
+    ConnectionProbeResult, CustomProfile, DiagnosticsReport, DnsPreset, GithubRelease, LogEntry,
+    NetworkAdapterInfo, Profile, ProfileTestResult, UpdateCheckResult,
 };
 use profiles::{
     blacklist_file_path, build_profile_args, find_profile_in, format_args_preview,
@@ -1005,6 +1007,81 @@ fn open_external_url(url: String) -> Result<(), String> {
     updater::open_repo_url(&url)
 }
 
+#[tauri::command]
+async fn get_bug_report_suggestion(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    category: Option<String>,
+) -> Result<BugReportSuggestion, String> {
+    let status = build_status(&app, &state).await;
+    let settings = state.settings.lock().unwrap().clone();
+    let logs = state.snapshot_logs();
+    let all_profiles = get_all_profiles(&settings.custom_profiles);
+
+    let app_clone = app.clone();
+    let admin = state.is_admin;
+    let arch = state.arch;
+    let diagnostics =
+        tokio::task::spawn_blocking(move || system::run_diagnostics(&app_clone, admin, arch))
+            .await
+            .map_err(|e| format!("Sistem tanısı okunamadı: {e}"))?;
+
+    Ok(bug_report::generate_suggestion(
+        &status,
+        &settings,
+        &diagnostics,
+        &logs,
+        &all_profiles,
+        category.as_deref(),
+    ))
+}
+
+#[tauri::command]
+async fn prepare_bug_report(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    submission: BugReportSubmission,
+) -> Result<BugReportBuildResult, String> {
+    let status = build_status(&app, &state).await;
+    let settings = state.settings.lock().unwrap().clone();
+    let logs = state.snapshot_logs();
+    let all_profiles = get_all_profiles(&settings.custom_profiles);
+
+    let app_clone = app.clone();
+    let admin = state.is_admin;
+    let arch = state.arch;
+    let diagnostics =
+        tokio::task::spawn_blocking(move || system::run_diagnostics(&app_clone, admin, arch))
+            .await
+            .map_err(|e| format!("Sistem tanısı okunamadı: {e}"))?;
+
+    bug_report::build_bug_report(
+        &submission,
+        &status,
+        &settings,
+        &diagnostics,
+        &logs,
+        &all_profiles,
+    )
+}
+
+#[tauri::command]
+async fn open_bug_report_issue(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    submission: BugReportSubmission,
+) -> Result<BugReportBuildResult, String> {
+    let built = prepare_bug_report(app.clone(), state.clone(), submission).await?;
+    updater::open_repo_url(&built.issue_url)?;
+    state.push_log(
+        &app,
+        "info",
+        "Hata Bildir",
+        "Hata raporu ön izleme için GitHub üzerinde açıldı (arka planda telemetri gönderilmedi).",
+    );
+    Ok(built)
+}
+
 fn spawn_watchdog(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         loop {
@@ -1306,6 +1383,9 @@ pub fn run() {
             check_for_updates,
             download_and_install_update,
             open_external_url,
+            get_bug_report_suggestion,
+            prepare_bug_report,
+            open_bug_report_issue,
         ])
         .build(tauri::generate_context!())
         .expect("Tauri uygulaması başlatılamadı");

@@ -1,0 +1,26 @@
+# peepDPI Wiki'ye Hoş Geldiniz
+
+**peepDPI**, Türkiye'deki internet servis sağlayıcılarının (ISS) uyguladığı **DPI (Derin Paket İnceleme)** ve **DNS yönlendirme** engellerini atlatan GoodbyeDPI Türkiye motorunu siyah CMD pencereleri olmadan, minimalist siyah-beyaz bir Rust + Tauri v2 masaüstü arayüzüyle yönetmenizi sağlar.
+
+> **Önemli:** peepDPI bir **VPN değildir**. Trafiğinizi uzak bir sunucudan geçirmez; hızınızı düşürmez ve oyunlarda gecikme (ping) artışı oluşturmaz.
+
+---
+
+## Rehber İçeriği
+
+| Sayfa | İçerik |
+| --- | --- |
+| [[Kurulum ve İlk Kullanım\|Kurulum-ve-Ilk-Kullanim]] | Kurulum paketi / taşınabilir sürüm, Anlık Mod, Windows Servisi, UAC'siz başlangıç ve otomatik güncelleme |
+| [[Profiller ve ISS Rehberi\|Profiller-ve-ISS-Rehberi]] | 7 hazır Türkiye & Superonline profili, Otomatik Profil Testi ve Özel Profil Oluşturucu |
+| [[Blacklist ve DNS Ayarları\|Blacklist-ve-DNS]] | Yalnızca seçili sitelerde DPI atlatma (`--blacklist`), dahili DNS ve Windows Adaptör DNS değiştirici |
+| [[Sorun Giderme ve SSS\|Sorun-Giderme-ve-SSS]] | Antivirüs/Defender yanlış alarmları, Kaspersky çakışması, WinDivert temizliği ve Hata Bildir menüsü |
+| [[Güvenlik ve Gizlilik\|Guvenlik-ve-Gizlilik]] | Sıfır telemetri garantisi, SHA-256 doğrulama, açık kaynak bileşenler ve güvenlik bildirimi |
+
+---
+
+## Hızlı Bağlantılar
+
+- **Resmi İndirmeler:** [GitHub Releases (En Son Sürüm)](https://github.com/1emircanturan/peepdpi/releases/latest)
+- **Güvenlik Politikası:** [SECURITY.md](https://github.com/1emircanturan/peepdpi/blob/main/SECURITY.md)
+- **Hata Bildirimi:** Hata bildirimleri yalnızca **peepDPI uygulaması içindeki "Hata Bildir"** menüsünden kabul edilir.
+- **Lisans:** [LICENSE](https://github.com/1emircanturan/peepdpi/blob/main/LICENSE) · [THIRD_PARTY_LICENSES.md](https://github.com/1emircanturan/peepdpi/blob/main/THIRD_PARTY_LICENSES.md)

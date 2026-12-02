@@ -256,3 +256,37 @@ pub struct UpdateDownloadProgress {
     pub percent: f64,
     pub status: String,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BugReportSuggestion {
+    pub category: String,
+    pub auto_detected: bool,
+    pub detected_issue_summary: String,
+    pub suggested_title: String,
+    pub suggested_description: String,
+    pub error_log_count: usize,
+    pub total_log_count: usize,
+    pub diagnostics_summary_lines: Vec<String>,
+    pub error_log_preview: Vec<String>,
+    pub recent_log_preview: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BugReportSubmission {
+    pub category: String,
+    pub title: String,
+    pub description: String,
+    pub include_diagnostics: bool,
+    pub include_logs: bool,
+    pub logs_scope: String, // "errors" | "all"
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BugReportBuildResult {
+    pub issue_url: String,
+    pub markdown_body: String,
+    pub truncated_for_url: bool,
+}

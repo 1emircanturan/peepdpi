@@ -1,5 +1,6 @@
 import {
   Activity,
+  Bug,
   Cpu,
   FlaskConical,
   Globe,
@@ -77,6 +78,11 @@ const SECONDARY_NAV: Array<{
     label: "Güncelleme Notları",
     icon: History,
     badge: `v${APP_VERSION}`,
+  },
+  {
+    id: "bug-report",
+    label: "Hata Bildir",
+    icon: Bug,
   },
   {
     id: "settings",

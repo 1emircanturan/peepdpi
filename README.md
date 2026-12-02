@@ -39,7 +39,16 @@
 - **Otomatik Profil Testi:** 7 profili sırayla test ederek (Discord veya özel bir hedef URL üzerinden) ISS'nizde çalışan en hızlı profili otomatik bulur.
 - **Windows Adaptör DNS Değiştirici:** Alternatif 1, 2 ve 6 gibi dahili DNS içermeyen profiller için aktif Wi-Fi/Ethernet adaptörüne tek tıkla DNS tanımlar, DHCP'ye sıfırlar ve DNS önbelleğini temizler.
 - **Sistem Tanı & Canlı Log Konsolu:** Yönetici yetkisi, WinDivert dosya bütünlüğü, Kaspersky/antivirüs çakışması ve çoklu DPI süreci denetimi.
+- **Telemetrisiz Uygulama İçi Hata Bildirimi:** Sıfır telemetri ilkesiyle çalışır; sistem hatasına göre başlık ve açıklamayı otomatik hazırlar, logları yalnızca kullanıcı izniyle maskelenmiş biçimde ekler.
 - **Canlı GitHub Releases & Silmeden Yerinde Güncelleyici:** Güncelleme notları doğrudan bu deponun [Releases](https://github.com/1emircanturan/peepdpi/releases) bölümünden canlı çekilir; yeni sürümler `SHA256SUMS.txt` ile bütünlüğü doğrulanır, uygulama kaldırılmadan sessizce üzerine kurulur ve otomatik olarak yeniden başlatılır.
+
+---
+
+## Dokümantasyon, Güvenlik ve Hata Bildirimi
+
+- **Wiki Rehberi:** Kurulum, ISS profilleri, Blacklist/DNS ve sorun giderme için **[peepDPI Wiki](https://github.com/1emircanturan/peepdpi/wiki)** sayfasına (veya depo içindeki [wiki/](./wiki/Home.md) klasörüne) bakınız.
+- **Güvenlik Politikası:** Güvenlik açıklarını herkese açık Issue yerine özel bildirim kanalından iletmek için **[SECURITY.md](./SECURITY.md)** dosyasını inceleyiniz.
+- **Hata Bildirimi:** Bu depoda yalnızca **peepDPI uygulaması içindeki "Hata Bildir"** menüsünden oluşturulan hata raporları kabul edilir; dışarıdan manuel açılan kayıtlar otomatik olarak kapatılır.
 
 ---
 

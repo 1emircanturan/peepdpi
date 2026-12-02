@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  Bug,
   Check,
   CheckCircle2,
   Copy,
@@ -22,6 +23,7 @@ interface DiagnosticsLogsViewProps {
   onClearLogs: () => void;
   onRelaunchAdmin: () => void;
   onCleanWinDivert: () => void;
+  onOpenBugReport: () => void;
 }
 
 const LEVEL_STYLES: Record<LogEntry["level"], string> = {
@@ -48,6 +50,7 @@ export function DiagnosticsLogsView({
   onClearLogs,
   onRelaunchAdmin,
   onCleanWinDivert,
+  onOpenBugReport,
 }: DiagnosticsLogsViewProps) {
   const [filterLevel, setFilterLevel] = useState<string>("all");
   const [query, setQuery] = useState("");
@@ -107,7 +110,14 @@ export function DiagnosticsLogsView({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={onOpenBugReport}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-zinc-100 dark:bg-[#0f0f11] dark:hover:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-white text-xs font-medium transition-colors cursor-pointer"
+          >
+            <Bug className="w-3.5 h-3.5" />
+            Hata Bildir
+          </button>
           <button
             onClick={onCleanWinDivert}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-zinc-100 dark:bg-[#0f0f11] dark:hover:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-white text-xs font-medium transition-colors cursor-pointer"

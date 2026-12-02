@@ -3,6 +3,7 @@ import { CheckCircle2, Download, Sparkles, X, XCircle } from "lucide-react";
 import { api } from "./api";
 import { AdapterDnsView } from "./components/AdapterDnsView";
 import { AutoTestView } from "./components/AutoTestView";
+import { BugReportView } from "./components/BugReportView";
 import { ChangelogView } from "./components/ChangelogView";
 import { DashboardView } from "./components/DashboardView";
 import { DiagnosticsLogsView } from "./components/DiagnosticsLogsView";
@@ -787,6 +788,7 @@ export default function App() {
               onClearLogs={handleClearLogs}
               onRelaunchAdmin={handleRelaunchAdmin}
               onCleanWinDivert={handleRemoveService}
+              onOpenBugReport={() => setActiveTab("bug-report")}
             />
           )}
 
@@ -803,6 +805,13 @@ export default function App() {
               onCheckUpdates={() => handleCheckUpdates(false)}
               onInstallUpdate={handleInstallUpdate}
               onOpenExternal={handleOpenExternal}
+            />
+          )}
+
+          {activeTab === "bug-report" && (
+            <BugReportView
+              onOpenExternal={handleOpenExternal}
+              onNotify={showToast}
             />
           )}
 

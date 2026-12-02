@@ -5,6 +5,7 @@ export type TabId =
   | "adapter-dns"
   | "diagnostics"
   | "changelog"
+  | "bug-report"
   | "settings";
 
 export type ThemeMode = "dark" | "light" | "system";
@@ -180,4 +181,42 @@ export interface UpdateDownloadProgress {
   total: number | null;
   percent: number;
   status: string;
+}
+
+export type BugReportCategory =
+  | "connection"
+  | "service"
+  | "dns"
+  | "driver"
+  | "updater"
+  | "permission"
+  | "ui"
+  | "other";
+
+export interface BugReportSuggestion {
+  category: BugReportCategory;
+  autoDetected: boolean;
+  detectedIssueSummary: string;
+  suggestedTitle: string;
+  suggestedDescription: string;
+  errorLogCount: number;
+  totalLogCount: number;
+  diagnosticsSummaryLines: string[];
+  errorLogPreview: string[];
+  recentLogPreview: string[];
+}
+
+export interface BugReportSubmission {
+  category: BugReportCategory;
+  title: string;
+  description: string;
+  includeDiagnostics: boolean;
+  includeLogs: boolean;
+  logsScope: "errors" | "all";
+}
+
+export interface BugReportBuildResult {
+  issueUrl: string;
+  markdownBody: string;
+  truncatedForUrl: boolean;
 }

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: peepDPI Uygulama İçi Hata Bildirimi (Zorunlu)
+    url: https://github.com/1emircanturan/peepdpi/releases/latest
+    about: Hata bildirimleri yalnızca peepDPI uygulaması içindeki "Hata Bildir" menüsünden kabul edilir. Web üzerinden manuel açılan kayıtlar otomatik kapatılır.
+  - name: Özel Güvenlik Açığı Bildirimi
+    url: https://github.com/1emircanturan/peepdpi/security/advisories/new
+    about: Güvenlik açıklarını herkese açık Issue yerine özel güvenlik bildirimi kanalından paylaşın.
+  - name: peepDPI Wiki & Sorun Giderme Rehberi
+    url: https://github.com/1emircanturan/peepdpi/wiki
+    about: Kurulum, ISS profilleri, Blacklist, DNS ve sık karşılaşılan sorunların çözümleri.
