@@ -4,6 +4,7 @@ import type {
   AppSettings,
   AppStatus,
   ConnectionProbeResult,
+  CustomProfile,
   DiagnosticsReport,
   DnsPreset,
   GithubRelease,
@@ -21,6 +22,10 @@ export const api = {
   getSettings: () => invoke<AppSettings>("get_settings"),
   updateSettings: (settings: AppSettings) =>
     invoke<AppSettings>("update_settings", { settings }),
+  saveCustomProfile: (profile: CustomProfile) =>
+    invoke<AppSettings>("save_custom_profile", { profile }),
+  deleteCustomProfile: (profileId: string) =>
+    invoke<AppSettings>("delete_custom_profile", { profileId }),
   previewCommand: (profileId: string) =>
     invoke<string>("preview_command", { profileId }),
   getStatus: () => invoke<AppStatus>("get_status"),
@@ -34,6 +39,8 @@ export const api = {
   startService: () => invoke<AppStatus>("start_service"),
   stopService: () => invoke<AppStatus>("stop_service"),
   removeService: () => invoke<AppStatus>("remove_service"),
+  setAutostartEnabled: (enabled: boolean) =>
+    invoke<AppStatus>("set_autostart_enabled", { enabled }),
 
   getLogs: () => invoke<LogEntry[]>("get_logs"),
   clearLogs: () => invoke<void>("clear_logs"),
@@ -61,14 +68,26 @@ export const api = {
 
   fetchGithubReleases: () => invoke<GithubRelease[]>("fetch_github_releases"),
   checkForUpdates: () => invoke<UpdateCheckResult>("check_for_updates"),
-  downloadAndInstallUpdate: (downloadUrl: string, assetName: string) =>
-    invoke<void>("download_and_install_update", { downloadUrl, assetName }),
+  downloadAndInstallUpdate: (
+    downloadUrl: string,
+    assetName: string,
+    checksumUrl?: string | null
+  ) =>
+    invoke<void>("download_and_install_update", {
+      downloadUrl,
+      assetName,
+      checksumUrl: checksumUrl ?? null,
+    }),
   openExternalUrl: (url: string) => invoke<void>("open_external_url", { url }),
 
   onLogEntry: (cb: (entry: LogEntry) => void): Promise<UnlistenFn> =>
     listen<LogEntry>("log-entry", (e) => cb(e.payload)),
   onStatusChanged: (cb: (status: AppStatus) => void): Promise<UnlistenFn> =>
     listen<AppStatus>("status-changed", (e) => cb(e.payload)),
+  onSettingsChanged: (
+    cb: (settings: AppSettings) => void
+  ): Promise<UnlistenFn> =>
+    listen<AppSettings>("settings-changed", (e) => cb(e.payload)),
   onAutoTestProgress: (
     cb: (results: ProfileTestResult[]) => void
   ): Promise<UnlistenFn> =>

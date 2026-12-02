@@ -8,6 +8,7 @@ import {
   Loader2,
   Package,
   RefreshCw,
+  ShieldCheck,
   Sparkles,
   WifiOff,
 } from "lucide-react";
@@ -33,7 +34,11 @@ interface ChangelogViewProps {
   downloadProgress: UpdateDownloadProgress | null;
   onRefreshReleases: () => void;
   onCheckUpdates: () => void;
-  onInstallUpdate: (downloadUrl: string, assetName: string) => void;
+  onInstallUpdate: (
+    downloadUrl: string,
+    assetName: string,
+    checksumUrl?: string | null
+  ) => void;
   onOpenExternal: (url: string) => void;
 }
 
@@ -264,12 +269,19 @@ export function ChangelogView({
 
             {updateCheck.updateAvailable && (
               <div className="flex items-center gap-2 shrink-0">
+                {updateCheck.checksumUrl && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-lg bg-white/15 dark:bg-black/15">
+                    <ShieldCheck className="w-3 h-3" />
+                    SHA-256 Doğrulamalı
+                  </span>
+                )}
                 {updateCheck.downloadUrl && updateCheck.assetName ? (
                   <button
                     onClick={() =>
                       onInstallUpdate(
                         updateCheck.downloadUrl!,
-                        updateCheck.assetName!
+                        updateCheck.assetName!,
+                        updateCheck.checksumUrl
                       )
                     }
                     disabled={downloadingUpdate}
@@ -357,6 +369,9 @@ export function ChangelogView({
             const setupAsset = release.assets.find((a) =>
               a.name.toLowerCase().endsWith(".exe")
             );
+            const checksumAsset = release.assets.find(
+              (a) => a.name.toLowerCase() === "sha256sums.txt"
+            );
 
             return (
               <article key={release.tagName} className="relative pl-12">
@@ -437,7 +452,8 @@ export function ChangelogView({
                           onClick={() =>
                             onInstallUpdate(
                               setupAsset.downloadUrl,
-                              setupAsset.name
+                              setupAsset.name,
+                              checksumAsset?.downloadUrl
                             )
                           }
                           disabled={downloadingUpdate}

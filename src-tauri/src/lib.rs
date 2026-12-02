@@ -6,22 +6,109 @@ mod updater;
 
 use chrono::Utc;
 use models::{
-    AppSettings, AppStatus, ConnectionProbeResult, DiagnosticsReport, DnsPreset, GithubRelease,
-    LogEntry, NetworkAdapterInfo, Profile, ProfileTestResult, UpdateCheckResult,
+    AppSettings, AppStatus, ConnectionProbeResult, CustomProfile, DiagnosticsReport, DnsPreset,
+    GithubRelease, LogEntry, NetworkAdapterInfo, Profile, ProfileTestResult, UpdateCheckResult,
 };
 use profiles::{
-    build_profile_args, find_profile, get_builtin_profiles, get_dns_presets, save_settings,
+    blacklist_file_path, build_profile_args, find_profile_in, format_args_preview,
+    get_all_profiles, get_builtin_profiles, get_dns_presets, sanitize_domain, save_settings,
+    sync_blacklist_file, validate_custom_args,
 };
 use state::AppState;
 use std::process::Stdio;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 use tokio::io::{AsyncBufReadExt, BufReader};
 
 const TRAY_ID: &str = "peepdpi-tray";
+const MAX_WATCHDOG_RETRIES: u32 = 5;
+
+fn rebuild_tray_menu(app: &AppHandle, is_active: bool, active_label: Option<&str>) {
+    let Some(tray) = app.tray_by_id(TRAY_ID) else {
+        return;
+    };
+
+    let settings = app
+        .try_state::<AppState>()
+        .map(|s| s.settings.lock().unwrap().clone())
+        .unwrap_or_default();
+
+    let all_profiles = get_all_profiles(&settings.custom_profiles);
+    let selected_profile = all_profiles
+        .iter()
+        .find(|p| p.id == settings.selected_profile_id);
+    let display_label = active_label
+        .or_else(|| selected_profile.map(|p| p.short_label.as_str()))
+        .unwrap_or("Standart TR");
+
+    let tip = if is_active {
+        format!("peepDPI — Aktif ({display_label})")
+    } else {
+        format!("peepDPI — Durduruldu ({display_label})")
+    };
+    let _ = tray.set_tooltip(Some(&tip));
+
+    let Ok(menu) = Menu::new(app) else {
+        return;
+    };
+
+    let status_text = if is_active {
+        format!("● Aktif: {display_label}")
+    } else {
+        format!("○ Pasif — {display_label}")
+    };
+
+    if let Ok(status_item) = MenuItem::with_id(app, "status_lbl", status_text, false, None::<&str>)
+    {
+        let _ = menu.append(&status_item);
+    }
+    if let Ok(sep1) = PredefinedMenuItem::separator(app) {
+        let _ = menu.append(&sep1);
+    }
+    if let Ok(show_item) = MenuItem::with_id(app, "show", "Pencereyi Göster", true, None::<&str>) {
+        let _ = menu.append(&show_item);
+    }
+    let toggle_label = if is_active {
+        "Anlık Modu Durdur"
+    } else {
+        "Anlık Modu Başlat"
+    };
+    if let Ok(toggle_item) = MenuItem::with_id(app, "toggle", toggle_label, true, None::<&str>) {
+        let _ = menu.append(&toggle_item);
+    }
+
+    if let Ok(profile_submenu) = Submenu::new(app, "Profil Seç", true) {
+        for p in &all_profiles {
+            let prefix = if p.id == settings.selected_profile_id {
+                "✓ "
+            } else {
+                "   "
+            };
+            if let Ok(item) = MenuItem::with_id(
+                app,
+                format!("profile::{}", p.id),
+                format!("{prefix}{}", p.short_label),
+                true,
+                None::<&str>,
+            ) {
+                let _ = profile_submenu.append(&item);
+            }
+        }
+        let _ = menu.append(&profile_submenu);
+    }
+
+    if let Ok(sep2) = PredefinedMenuItem::separator(app) {
+        let _ = menu.append(&sep2);
+    }
+    if let Ok(quit_item) = MenuItem::with_id(app, "quit", "Durdur ve Çıkış", true, None::<&str>) {
+        let _ = menu.append(&quit_item);
+    }
+
+    let _ = tray.set_menu(Some(menu));
+}
 
 async fn refresh_process_liveness(state: &AppState, app: &AppHandle) {
     let mut proc_guard = state.process.lock().await;
@@ -43,7 +130,7 @@ async fn refresh_process_liveness(state: &AppState, app: &AppHandle) {
                 "Motor",
                 format!("goodbyedpi.exe süreci sonlandı (çıkış kodu: {code_str})."),
             );
-            update_tray_tooltip(app, false, None);
+            rebuild_tray_menu(app, false, None);
         }
     }
 }
@@ -56,11 +143,15 @@ async fn build_status(app: &AppHandle, state: &AppState) -> AppStatus {
     let active_profile_id = proc_guard.active_profile_id.clone();
     let active_command = proc_guard.active_command.clone();
     let started_at = proc_guard.started_at;
+    let watchdog_restarts = proc_guard.watchdog_restarts;
     drop(proc_guard);
 
-    let service = tokio::task::spawn_blocking(system::query_service_status)
-        .await
-        .unwrap_or_default();
+    let (service, autostart_enabled) = tokio::task::spawn_blocking(|| {
+        (system::query_service_status(), system::is_autostart_enabled())
+    })
+    .await
+    .unwrap_or_default();
+
     let bin_dir = system::resolve_binary_dir(app, state.arch);
     let binaries_ok = bin_dir.is_some();
 
@@ -76,25 +167,22 @@ async fn build_status(app: &AppHandle, state: &AppState) -> AppStatus {
         binary_dir: bin_dir.map(|p| p.display().to_string()),
         binaries_ok,
         testing: state.testing.load(Ordering::SeqCst),
+        autostart_enabled,
+        watchdog_restarts,
     }
 }
 
-fn update_tray_tooltip(app: &AppHandle, active: bool, profile_label: Option<&str>) {
-    if let Some(tray) = app.tray_by_id(TRAY_ID) {
-        let tip = if active {
-            format!(
-                "peepDPI — Aktif ({})",
-                profile_label.unwrap_or("Çalışıyor")
-            )
-        } else {
-            "peepDPI — Durduruldu".to_string()
-        };
-        let _ = tray.set_tooltip(Some(&tip));
-    }
-}
-
-async fn stop_instant_internal(app: &AppHandle, state: &AppState) -> Result<bool, String> {
+async fn stop_instant_internal(
+    app: &AppHandle,
+    state: &AppState,
+    clear_desired: bool,
+) -> Result<bool, String> {
     let mut proc_guard = state.process.lock().await;
+    if clear_desired {
+        proc_guard.desired_running = false;
+        proc_guard.desired_profile_id = None;
+        proc_guard.watchdog_restarts = 0;
+    }
     if let Some(mut child) = proc_guard.child.take() {
         let _ = child.kill().await;
         let _ = child.wait().await;
@@ -104,9 +192,13 @@ async fn stop_instant_internal(app: &AppHandle, state: &AppState) -> Result<bool
         proc_guard.started_at = None;
         drop(proc_guard);
         state.push_log(app, "info", "Motor", "Anlık GoodbyeDPI süreci durduruldu.");
-        update_tray_tooltip(app, false, None);
+        rebuild_tray_menu(app, false, None);
         Ok(true)
     } else {
+        drop(proc_guard);
+        if clear_desired {
+            rebuild_tray_menu(app, false, None);
+        }
         Ok(false)
     }
 }
@@ -115,6 +207,7 @@ async fn start_instant_internal(
     app: &AppHandle,
     state: &AppState,
     profile_id: &str,
+    from_watchdog: bool,
 ) -> Result<AppStatus, String> {
     if !state.is_admin {
         let msg = "Anlık modu başlatmak için Yönetici yetkisi gereklidir.";
@@ -122,8 +215,9 @@ async fn start_instant_internal(
         return Err(msg.into());
     }
 
-    let profile =
-        find_profile(profile_id).ok_or_else(|| format!("Geçersiz profil ID: {profile_id}"))?;
+    let settings = state.settings.lock().unwrap().clone();
+    let profile = find_profile_in(profile_id, &settings.custom_profiles)
+        .ok_or_else(|| format!("Geçersiz profil ID: {profile_id}"))?;
     let bin_dir = system::resolve_binary_dir(app, state.arch).ok_or_else(|| {
         "goodbyedpi.exe veya WinDivert dosyaları bulunamadı. Antivirüs karantinasını kontrol edin."
             .to_string()
@@ -145,23 +239,29 @@ async fn start_instant_internal(
     }
 
     // Stop any previous instant process
-    let _ = stop_instant_internal(app, state).await;
+    let _ = stop_instant_internal(app, state, !from_watchdog).await;
 
-    let settings = state.settings.lock().unwrap().clone();
+    let bl_path = sync_blacklist_file(
+        settings.blacklist_enabled,
+        &settings.blacklist_domains,
+        false,
+    )?;
+
     let args = build_profile_args(
         &profile,
         &settings.dns_preset_id,
         &settings.custom_dns,
         settings.force_dns_redir,
+        bl_path.as_deref(),
     );
 
     let exe_path = bin_dir.join("goodbyedpi.exe");
-    let cmd_preview = format!("goodbyedpi.exe {}", args.join(" "));
+    let cmd_preview = format!("goodbyedpi.exe {}", format_args_preview(&args));
 
     state.push_log(
         app,
         "info",
-        "Motor",
+        if from_watchdog { "Watchdog" } else { "Motor" },
         format!("Başlatılıyor [{}]: {}", profile.short_label, cmd_preview),
     );
 
@@ -217,7 +317,7 @@ async fn start_instant_internal(
             .map(|c| c.to_string())
             .unwrap_or_else(|| "bilinmiyor".into());
         let msg = format!(
-            "goodbyedpi.exe hemen kapandı (kod: {code}). WinDivert çakışması veya antivirüs engeli olabilir."
+            "goodbyedpi.exe hemen kapandı (kod: {code}). WinDivert çakışması, geçersiz parametre veya antivirüs engeli olabilir."
         );
         state.push_log(app, "error", "Motor", &msg);
         return Err(msg);
@@ -230,19 +330,29 @@ async fn start_instant_internal(
         proc_guard.active_profile_id = Some(profile.id.clone());
         proc_guard.active_command = Some(cmd_preview);
         proc_guard.started_at = Some(Utc::now().timestamp_millis());
+        proc_guard.desired_running = true;
+        proc_guard.desired_profile_id = Some(profile.id.clone());
+        if !from_watchdog {
+            proc_guard.watchdog_restarts = 0;
+        }
     }
 
     state.push_log(
         app,
         "success",
-        "Motor",
+        if from_watchdog { "Watchdog" } else { "Motor" },
         format!(
-            "Bağlantı aktif — {} (PID: {})",
+            "Bağlantı aktif — {} (PID: {}){}",
             profile.name,
-            pid.map(|p| p.to_string()).unwrap_or_else(|| "-".into())
+            pid.map(|p| p.to_string()).unwrap_or_else(|| "-".into()),
+            if bl_path.is_some() {
+                " [Domain Listesi Aktif]"
+            } else {
+                ""
+            }
         ),
     );
-    update_tray_tooltip(app, true, Some(&profile.short_label));
+    rebuild_tray_menu(app, true, Some(&profile.short_label));
 
     let status = build_status(app, state).await;
     let _ = app.emit("status-changed", &status);
@@ -250,8 +360,9 @@ async fn start_instant_internal(
 }
 
 #[tauri::command]
-fn get_profiles() -> Vec<Profile> {
-    get_builtin_profiles()
+fn get_profiles(state: State<'_, AppState>) -> Vec<Profile> {
+    let settings = state.settings.lock().unwrap();
+    get_all_profiles(&settings.custom_profiles)
 }
 
 #[tauri::command]
@@ -272,21 +383,126 @@ fn update_settings(
 ) -> Result<AppSettings, String> {
     save_settings(&settings)?;
     *state.settings.lock().unwrap() = settings.clone();
+    let is_active = state
+        .process
+        .try_lock()
+        .map(|g| g.child.is_some())
+        .unwrap_or(false);
+    rebuild_tray_menu(&app, is_active, None);
+    let _ = app.emit("settings-changed", &settings);
     state.push_log(&app, "info", "Ayarlar", "Uygulama ayarları kaydedildi.");
     Ok(settings)
 }
 
 #[tauri::command]
+fn save_custom_profile(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    mut profile: CustomProfile,
+) -> Result<AppSettings, String> {
+    let name = profile.name.trim().to_string();
+    if name.is_empty() {
+        return Err("Profil adı boş olamaz.".into());
+    }
+    let validated_args = validate_custom_args(&profile.args)?;
+    profile.name = name;
+    profile.args = validated_args.join(" ");
+    if profile.short_label.trim().is_empty() {
+        profile.short_label = profile.name.chars().take(16).collect();
+    } else {
+        profile.short_label = profile.short_label.trim().to_string();
+    }
+    profile.description = profile.description.trim().to_string();
+    if profile.id.trim().is_empty() {
+        profile.id = format!("custom_{}", Utc::now().timestamp_millis());
+    }
+
+    let updated = {
+        let mut settings = state.settings.lock().unwrap();
+        if let Some(existing) = settings
+            .custom_profiles
+            .iter_mut()
+            .find(|p| p.id == profile.id)
+        {
+            *existing = profile.clone();
+        } else {
+            settings.custom_profiles.push(profile.clone());
+        }
+        settings.selected_profile_id = profile.id.clone();
+        save_settings(&settings)?;
+        settings.clone()
+    };
+
+    let is_active = state
+        .process
+        .try_lock()
+        .map(|g| g.child.is_some())
+        .unwrap_or(false);
+    rebuild_tray_menu(&app, is_active, None);
+    let _ = app.emit("settings-changed", &updated);
+    state.push_log(
+        &app,
+        "success",
+        "Profil",
+        format!("Özel profil kaydedildi: {}", profile.name),
+    );
+    Ok(updated)
+}
+
+#[tauri::command]
+fn delete_custom_profile(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    profile_id: String,
+) -> Result<AppSettings, String> {
+    let updated = {
+        let mut settings = state.settings.lock().unwrap();
+        let before = settings.custom_profiles.len();
+        settings.custom_profiles.retain(|p| p.id != profile_id);
+        if settings.custom_profiles.len() == before {
+            return Err("Silinecek özel profil bulunamadı.".into());
+        }
+        if settings.selected_profile_id == profile_id {
+            settings.selected_profile_id = "turkey_default".into();
+        }
+        save_settings(&settings)?;
+        settings.clone()
+    };
+
+    let is_active = state
+        .process
+        .try_lock()
+        .map(|g| g.child.is_some())
+        .unwrap_or(false);
+    rebuild_tray_menu(&app, is_active, None);
+    let _ = app.emit("settings-changed", &updated);
+    state.push_log(&app, "info", "Profil", "Özel profil silindi.");
+    Ok(updated)
+}
+
+#[tauri::command]
 fn preview_command(state: State<'_, AppState>, profile_id: String) -> Result<String, String> {
-    let profile = find_profile(&profile_id).ok_or("Profil bulunamadı.")?;
     let settings = state.settings.lock().unwrap().clone();
+    let profile = find_profile_in(&profile_id, &settings.custom_profiles)
+        .ok_or("Profil bulunamadı.")?;
+    let has_valid_domains = settings
+        .blacklist_domains
+        .iter()
+        .any(|d| sanitize_domain(d).is_some());
+    let bl_path = if settings.blacklist_enabled && has_valid_domains {
+        Some(blacklist_file_path(settings.run_mode == "service"))
+    } else {
+        None
+    };
+
     let args = build_profile_args(
         &profile,
         &settings.dns_preset_id,
         &settings.custom_dns,
         settings.force_dns_redir,
+        bl_path.as_deref(),
     );
-    Ok(format!("goodbyedpi.exe {}", args.join(" ")))
+    Ok(format!("goodbyedpi.exe {}", format_args_preview(&args)))
 }
 
 #[tauri::command]
@@ -300,13 +516,14 @@ async fn start_instant(
     state: State<'_, AppState>,
     profile_id: Option<String>,
 ) -> Result<AppStatus, String> {
-    let pid = profile_id.unwrap_or_else(|| state.settings.lock().unwrap().selected_profile_id.clone());
-    start_instant_internal(&app, &state, &pid).await
+    let pid = profile_id
+        .unwrap_or_else(|| state.settings.lock().unwrap().selected_profile_id.clone());
+    start_instant_internal(&app, &state, &pid, false).await
 }
 
 #[tauri::command]
 async fn stop_instant(app: AppHandle, state: State<'_, AppState>) -> Result<AppStatus, String> {
-    let _ = stop_instant_internal(&app, &state).await?;
+    let _ = stop_instant_internal(&app, &state, true).await?;
     let status = build_status(&app, &state).await;
     let _ = app.emit("status-changed", &status);
     Ok(status)
@@ -324,26 +541,33 @@ async fn install_service(
         return Err(msg.into());
     }
 
-    let pid = profile_id.unwrap_or_else(|| state.settings.lock().unwrap().selected_profile_id.clone());
-    let profile = find_profile(&pid).ok_or("Seçilen profil bulunamadı.")?;
+    let settings = state.settings.lock().unwrap().clone();
+    let pid = profile_id.unwrap_or_else(|| settings.selected_profile_id.clone());
+    let profile = find_profile_in(&pid, &settings.custom_profiles)
+        .ok_or("Seçilen profil bulunamadı.")?;
     let src_dir = system::resolve_binary_dir(&app, state.arch)
         .ok_or("goodbyedpi.exe ve WinDivert dosyaları bulunamadı.")?;
 
     // Stop instant mode before installing Windows service
-    let _ = stop_instant_internal(&app, &state).await;
+    let _ = stop_instant_internal(&app, &state, true).await;
 
-    let settings = state.settings.lock().unwrap().clone();
+    let bl_path = sync_blacklist_file(
+        settings.blacklist_enabled,
+        &settings.blacklist_domains,
+        true,
+    )?;
+
     let args = build_profile_args(
         &profile,
         &settings.dns_preset_id,
         &settings.custom_dns,
         settings.force_dns_redir,
+        bl_path.as_deref(),
     );
 
     let arch = state.arch;
     let profile_name = profile.short_label.clone();
     let notes = tokio::task::spawn_blocking(move || {
-        // Stop old service before copying binaries to avoid locked WinDivert files
         let _ = system::stop_existing_service();
         let staged_dir = system::stage_service_binaries(&src_dir, arch);
         let exe_path = staged_dir.join("goodbyedpi.exe");
@@ -357,7 +581,7 @@ async fn install_service(
     }
 
     let status = build_status(&app, &state).await;
-    update_tray_tooltip(&app, status.service.running, Some("Windows Servisi"));
+    rebuild_tray_menu(&app, status.service.running, Some("Windows Servisi"));
     let _ = app.emit("status-changed", &status);
     Ok(status)
 }
@@ -367,13 +591,13 @@ async fn start_service(app: AppHandle, state: State<'_, AppState>) -> Result<App
     if !state.is_admin {
         return Err("Servisi başlatmak için Yönetici yetkisi gereklidir.".into());
     }
-    let _ = stop_instant_internal(&app, &state).await;
+    let _ = stop_instant_internal(&app, &state, true).await;
     let msg = tokio::task::spawn_blocking(system::start_existing_service)
         .await
         .map_err(|e| format!("Görev hatası: {e}"))??;
     state.push_log(&app, "success", "Servis", msg);
     let status = build_status(&app, &state).await;
-    update_tray_tooltip(&app, status.service.running, Some("Windows Servisi"));
+    rebuild_tray_menu(&app, status.service.running, Some("Windows Servisi"));
     let _ = app.emit("status-changed", &status);
     Ok(status)
 }
@@ -388,7 +612,7 @@ async fn stop_service(app: AppHandle, state: State<'_, AppState>) -> Result<AppS
         .map_err(|e| format!("Görev hatası: {e}"))??;
     state.push_log(&app, "info", "Servis", msg);
     let status = build_status(&app, &state).await;
-    update_tray_tooltip(&app, status.instant_running, None);
+    rebuild_tray_menu(&app, status.instant_running, None);
     let _ = app.emit("status-changed", &status);
     Ok(status)
 }
@@ -398,7 +622,7 @@ async fn remove_service(app: AppHandle, state: State<'_, AppState>) -> Result<Ap
     if !state.is_admin {
         return Err("Servisleri kaldırmak için Yönetici yetkisi gereklidir.".into());
     }
-    let _ = stop_instant_internal(&app, &state).await;
+    let _ = stop_instant_internal(&app, &state, true).await;
     let notes = tokio::task::spawn_blocking(system::remove_all_services)
         .await
         .map_err(|e| format!("Görev hatası: {e}"))??;
@@ -406,7 +630,25 @@ async fn remove_service(app: AppHandle, state: State<'_, AppState>) -> Result<Ap
         state.push_log(&app, "info", "Servis", note);
     }
     let status = build_status(&app, &state).await;
-    update_tray_tooltip(&app, false, None);
+    rebuild_tray_menu(&app, false, None);
+    let _ = app.emit("status-changed", &status);
+    Ok(status)
+}
+
+#[tauri::command]
+async fn set_autostart_enabled(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    enabled: bool,
+) -> Result<AppStatus, String> {
+    if !state.is_admin {
+        return Err("Başlangıç görevi ayarlamak için Yönetici yetkisi gereklidir.".into());
+    }
+    let msg = tokio::task::spawn_blocking(move || system::set_autostart_enabled(enabled))
+        .await
+        .map_err(|e| format!("Görev hatası: {e}"))??;
+    state.push_log(&app, "success", "Başlangıç", msg);
+    let status = build_status(&app, &state).await;
     let _ = app.emit("status-changed", &status);
     Ok(status)
 }
@@ -473,8 +715,7 @@ async fn run_auto_profile_test(
         }
     };
 
-    // Stop any running instant or service process before cycling profiles
-    let _ = stop_instant_internal(&app, &state).await;
+    let _ = stop_instant_internal(&app, &state, true).await;
     let svc = tokio::task::spawn_blocking(system::query_service_status)
         .await
         .unwrap_or_default();
@@ -533,6 +774,7 @@ async fn run_auto_profile_test(
             &settings.dns_preset_id,
             &settings.custom_dns,
             settings.force_dns_redir,
+            None,
         );
         let exe_path = bin_dir.join("goodbyedpi.exe");
 
@@ -545,7 +787,6 @@ async fn run_auto_profile_test(
 
         match spawn_res {
             Ok(mut child) => {
-                // Allow WinDivert filter to settle
                 tokio::time::sleep(Duration::from_millis(1200)).await;
 
                 if let Ok(Some(exited)) = child.try_wait() {
@@ -585,7 +826,12 @@ async fn run_auto_profile_test(
     state.testing.store(false, Ordering::SeqCst);
     let status = build_status(&app, &state).await;
     let _ = app.emit("status-changed", &status);
-    state.push_log(&app, "info", "Otomatik Test", "Otomatik profil testi tamamlandı.");
+    state.push_log(
+        &app,
+        "info",
+        "Otomatik Test",
+        "Otomatik profil testi tamamlandı.",
+    );
     Ok(results)
 }
 
@@ -703,6 +949,7 @@ async fn download_and_install_update(
     state: State<'_, AppState>,
     download_url: String,
     asset_name: String,
+    checksum_url: Option<String>,
 ) -> Result<(), String> {
     state.push_log(
         &app,
@@ -711,20 +958,33 @@ async fn download_and_install_update(
         format!("Güncelleme indiriliyor: {asset_name}"),
     );
 
-    let installer_path = updater::download_installer(&app, &download_url, &asset_name).await?;
+    let (installer_path, hash_opt, verified) =
+        updater::download_installer(&app, &download_url, &asset_name, checksum_url.as_deref())
+            .await?;
 
-    state.push_log(
-        &app,
-        "success",
-        "Güncelleme",
-        format!(
-            "İndirme tamamlandı, kurulum başlatılıyor: {}",
-            installer_path.display()
-        ),
-    );
+    if verified {
+        state.push_log(
+            &app,
+            "success",
+            "Güncelleme",
+            format!(
+                "SHA-256 doğrulaması başarılı ({}...). Kurulum başlatılıyor.",
+                hash_opt
+                    .as_deref()
+                    .map(|h| &h[..12])
+                    .unwrap_or("ok")
+            ),
+        );
+    } else {
+        state.push_log(
+            &app,
+            "info",
+            "Güncelleme",
+            format!("İndirme tamamlandı, kurulum başlatılıyor: {}", installer_path.display()),
+        );
+    }
 
-    // Release WinDivert / goodbyedpi process before upgrading
-    let _ = stop_instant_internal(&app, &state).await;
+    let _ = stop_instant_internal(&app, &state, true).await;
 
     std::process::Command::new(&installer_path)
         .spawn()
@@ -739,54 +999,157 @@ fn open_external_url(url: String) -> Result<(), String> {
     updater::open_repo_url(&url)
 }
 
-fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
-    let show_item = MenuItem::with_id(app, "show", "Pencereyi Göster", true, None::<&str>)?;
-    let toggle_item =
-        MenuItem::with_id(app, "toggle", "Anlık Mod: Başlat / Durdur", true, None::<&str>)?;
-    let sep = PredefinedMenuItem::separator(app)?;
-    let quit_item = MenuItem::with_id(app, "quit", "Durdur ve Çıkış", true, None::<&str>)?;
+fn spawn_watchdog(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            let Some(st) = app.try_state::<AppState>() else {
+                break;
+            };
+            if st.testing.load(Ordering::SeqCst) {
+                continue;
+            }
+            let watchdog_on = st.settings.lock().unwrap().watchdog_enabled;
+            if !watchdog_on {
+                continue;
+            }
 
-    let menu = Menu::with_items(app, &[&show_item, &toggle_item, &sep, &quit_item])?;
+            let maybe_restart = {
+                let mut guard = st.process.lock().await;
+                if !guard.desired_running {
+                    None
+                } else {
+                    let exited = match guard.child.as_mut() {
+                        Some(child) => matches!(child.try_wait(), Ok(Some(_))),
+                        None => true,
+                    };
+                    if exited {
+                        guard.child = None;
+                        guard.pid = None;
+                        guard.active_profile_id = None;
+                        guard.active_command = None;
+                        guard.started_at = None;
+                        if guard.watchdog_restarts < MAX_WATCHDOG_RETRIES {
+                            guard.watchdog_restarts += 1;
+                            Some((
+                                guard.desired_profile_id.clone(),
+                                guard.watchdog_restarts,
+                                false,
+                            ))
+                        } else {
+                            guard.desired_running = false;
+                            Some((None, guard.watchdog_restarts, true))
+                        }
+                    } else {
+                        None
+                    }
+                }
+            };
 
-    let mut builder = TrayIconBuilder::with_id(TRAY_ID)
-        .menu(&menu)
-        .tooltip("peepDPI — Durduruldu")
-        .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id.as_ref() {
-            "show" => {
-                if let Some(win) = app.get_webview_window("main") {
-                    let _ = win.show();
-                    let _ = win.unminimize();
-                    let _ = win.set_focus();
+            if let Some((profile_opt, attempt, exhausted)) = maybe_restart {
+                if exhausted {
+                    st.push_log(
+                        &app,
+                        "error",
+                        "Watchdog",
+                        format!(
+                            "Motor {MAX_WATCHDOG_RETRIES} deneme sonunda kararlı kalamadı; otomatik yeniden başlatma durduruldu."
+                        ),
+                    );
+                    rebuild_tray_menu(&app, false, None);
+                    let status = build_status(&app, &st).await;
+                    let _ = app.emit("status-changed", &status);
+                } else if let Some(pid) = profile_opt {
+                    st.push_log(
+                        &app,
+                        "warn",
+                        "Watchdog",
+                        format!(
+                            "Motor beklenmedik şekilde kapandı — yeniden başlatılıyor ({attempt}/{MAX_WATCHDOG_RETRIES})..."
+                        ),
+                    );
+                    tokio::time::sleep(Duration::from_millis(1200)).await;
+                    let _ = start_instant_internal(&app, &st, &pid, true).await;
                 }
             }
-            "toggle" => {
+        }
+    });
+}
+
+fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
+    let mut builder = TrayIconBuilder::with_id(TRAY_ID)
+        .tooltip("peepDPI — Durduruldu")
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| {
+            let id = event.id.as_ref();
+            if let Some(profile_id) = id.strip_prefix("profile::") {
+                let target_id = profile_id.to_string();
                 let app_handle = app.clone();
                 tauri::async_runtime::spawn(async move {
                     if let Some(st) = app_handle.try_state::<AppState>() {
+                        let updated_settings = {
+                            let mut s = st.settings.lock().unwrap();
+                            s.selected_profile_id = target_id.clone();
+                            let _ = save_settings(&s);
+                            s.clone()
+                        };
+                        let _ = app_handle.emit("settings-changed", &updated_settings);
+
                         let running = st.process.lock().await.child.is_some();
                         if running {
-                            let _ = stop_instant_internal(&app_handle, &st).await;
-                            let status = build_status(&app_handle, &st).await;
-                            let _ = app_handle.emit("status-changed", &status);
+                            let _ = start_instant_internal(&app_handle, &st, &target_id, false).await;
                         } else {
-                            let profile_id =
-                                st.settings.lock().unwrap().selected_profile_id.clone();
-                            let _ = start_instant_internal(&app_handle, &st, &profile_id).await;
+                            st.push_log(
+                                &app_handle,
+                                "info",
+                                "Tepsi",
+                                format!("Aktif profil değiştirildi: {target_id}"),
+                            );
+                            rebuild_tray_menu(&app_handle, false, None);
                         }
                     }
                 });
+                return;
             }
-            "quit" => {
-                let app_handle = app.clone();
-                tauri::async_runtime::spawn(async move {
-                    if let Some(st) = app_handle.try_state::<AppState>() {
-                        let _ = stop_instant_internal(&app_handle, &st).await;
+
+            match id {
+                "show" => {
+                    if let Some(win) = app.get_webview_window("main") {
+                        let _ = win.show();
+                        let _ = win.unminimize();
+                        let _ = win.set_focus();
                     }
-                    app_handle.exit(0);
-                });
+                }
+                "toggle" => {
+                    let app_handle = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        if let Some(st) = app_handle.try_state::<AppState>() {
+                            let running = st.process.lock().await.child.is_some();
+                            if running {
+                                let _ = stop_instant_internal(&app_handle, &st, true).await;
+                                let status = build_status(&app_handle, &st).await;
+                                let _ = app_handle.emit("status-changed", &status);
+                            } else {
+                                let profile_id =
+                                    st.settings.lock().unwrap().selected_profile_id.clone();
+                                let _ =
+                                    start_instant_internal(&app_handle, &st, &profile_id, false)
+                                        .await;
+                            }
+                        }
+                    });
+                }
+                "quit" => {
+                    let app_handle = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        if let Some(st) = app_handle.try_state::<AppState>() {
+                            let _ = stop_instant_internal(&app_handle, &st, true).await;
+                        }
+                        app_handle.exit(0);
+                    });
+                }
+                _ => {}
             }
-            _ => {}
         })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
@@ -809,6 +1172,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     }
 
     builder.build(app)?;
+    rebuild_tray_menu(app, false, None);
     Ok(())
 }
 
@@ -820,21 +1184,53 @@ pub fn run() {
 
     let app = tauri::Builder::default()
         .manage(app_state)
-        .setup(|app| {
+        .setup(move |app| {
             setup_tray(app.handle())?;
-            if let Some(st) = app.try_state::<AppState>() {
-                st.push_log(
-                    app.handle(),
-                    "info",
-                    "Sistem",
-                    format!(
-                        "peepDPI v{} başlatıldı (Mimari: {}, Yetki: {}).",
-                        updater::CURRENT_VERSION,
-                        st.arch,
-                        if st.is_admin { "Yönetici" } else { "Standart Kullanıcı" }
-                    ),
-                );
+            spawn_watchdog(app.handle().clone());
+
+            let cli_args: Vec<String> = std::env::args().collect();
+            let cli_minimized = cli_args.iter().any(|a| a == "--minimized");
+            let cli_autoconnect = cli_args.iter().any(|a| a == "--autoconnect");
+
+            let saved = app
+                .try_state::<AppState>()
+                .map(|st| {
+                    st.push_log(
+                        app.handle(),
+                        "info",
+                        "Sistem",
+                        format!(
+                            "peepDPI v{} başlatıldı (Mimari: {}, Yetki: {}).",
+                            updater::CURRENT_VERSION,
+                            st.arch,
+                            if st.is_admin {
+                                "Yönetici"
+                            } else {
+                                "Standart Kullanıcı"
+                            }
+                        ),
+                    );
+                    st.settings.lock().unwrap().clone()
+                })
+                .unwrap_or_default();
+
+            if cli_minimized || saved.start_minimized_to_tray {
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = win.hide();
+                }
             }
+
+            if (cli_autoconnect || saved.auto_connect_on_launch) && admin {
+                let app_handle = app.handle().clone();
+                let profile_id = saved.selected_profile_id.clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(Duration::from_millis(700)).await;
+                    if let Some(st) = app_handle.try_state::<AppState>() {
+                        let _ = start_instant_internal(&app_handle, &st, &profile_id, false).await;
+                    }
+                });
+            }
+
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -864,6 +1260,8 @@ pub fn run() {
             get_dns_presets_cmd,
             get_settings,
             update_settings,
+            save_custom_profile,
+            delete_custom_profile,
             preview_command,
             get_status,
             start_instant,
@@ -872,6 +1270,7 @@ pub fn run() {
             start_service,
             stop_service,
             remove_service,
+            set_autostart_enabled,
             get_logs,
             clear_logs,
             relaunch_as_admin,
@@ -895,7 +1294,7 @@ pub fn run() {
         if let RunEvent::Exit = event {
             if let Some(st) = app_handle.try_state::<AppState>() {
                 tauri::async_runtime::block_on(async {
-                    let _ = stop_instant_internal(app_handle, &st).await;
+                    let _ = stop_instant_internal(app_handle, &st, true).await;
                 });
             }
         }

@@ -2,6 +2,7 @@ use crate::models::{
     GithubRelease, ReleaseAsset, UpdateCheckResult, UpdateDownloadProgress,
 };
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
@@ -128,7 +129,6 @@ pub async fn fetch_releases() -> Result<Vec<GithubRelease>, String> {
 }
 
 fn pick_installer_asset(assets: &[ReleaseAsset]) -> Option<&ReleaseAsset> {
-    // Prefer NSIS x64 setup installer
     assets
         .iter()
         .find(|a| {
@@ -142,6 +142,12 @@ fn pick_installer_asset(assets: &[ReleaseAsset]) -> Option<&ReleaseAsset> {
         })
 }
 
+fn pick_checksum_asset(assets: &[ReleaseAsset]) -> Option<&ReleaseAsset> {
+    assets
+        .iter()
+        .find(|a| a.name.eq_ignore_ascii_case("SHA256SUMS.txt"))
+}
+
 pub async fn check_for_updates() -> Result<UpdateCheckResult, String> {
     let releases = fetch_releases().await?;
     let latest = releases
@@ -152,6 +158,7 @@ pub async fn check_for_updates() -> Result<UpdateCheckResult, String> {
 
     let update_available = is_newer_version(&latest.tag_name, CURRENT_VERSION);
     let asset = pick_installer_asset(&latest.assets);
+    let checksum = pick_checksum_asset(&latest.assets);
 
     Ok(UpdateCheckResult {
         current_version: format!("v{CURRENT_VERSION}"),
@@ -163,20 +170,43 @@ pub async fn check_for_updates() -> Result<UpdateCheckResult, String> {
         download_url: asset.map(|a| a.download_url.clone()),
         asset_name: asset.map(|a| a.name.clone()),
         asset_size: asset.map(|a| a.size),
+        checksum_url: checksum.map(|c| c.download_url.clone()),
         html_url: latest.html_url.clone(),
     })
+}
+
+fn parse_expected_sha256(sums_text: &str, asset_name: &str) -> Option<String> {
+    for line in sums_text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let mut parts = trimmed.split_whitespace();
+        let hash = parts.next()?;
+        let file = parts.next()?.trim_start_matches('*');
+        if file.eq_ignore_ascii_case(asset_name) && hash.len() == 64 {
+            return Some(hash.to_lowercase());
+        }
+    }
+    None
 }
 
 pub async fn download_installer(
     app: &AppHandle,
     download_url: &str,
     asset_name: &str,
-) -> Result<PathBuf, String> {
+    checksum_url: Option<&str>,
+) -> Result<(PathBuf, Option<String>, bool), String> {
     let allowed_prefix = format!(
         "https://github.com/{GITHUB_OWNER}/{GITHUB_REPO}/releases/download/"
     );
     if !download_url.starts_with(&allowed_prefix) {
         return Err("Yalnızca resmi peepDPI GitHub Releases bağlantıları indirilebilir.".into());
+    }
+    if let Some(cs_url) = checksum_url {
+        if !cs_url.starts_with(&allowed_prefix) {
+            return Err("Geçersiz SHA256SUMS.txt bağlantı kaynağı.".into());
+        }
     }
 
     let safe_name: String = asset_name
@@ -222,6 +252,7 @@ pub async fn download_installer(
         .await
         .map_err(|e| format!("Kurulum dosyası oluşturulamadı: {e}"))?;
 
+    let mut hasher = Sha256::new();
     let mut downloaded: u64 = 0;
     let mut last_emit = Instant::now();
 
@@ -230,6 +261,7 @@ pub async fn download_installer(
         .await
         .map_err(|e| format!("İndirme sırasında bağlantı kesildi: {e}"))?
     {
+        hasher.update(&chunk);
         file.write_all(&chunk)
             .await
             .map_err(|e| format!("Dosyaya yazılamadı: {e}"))?;
@@ -237,7 +269,13 @@ pub async fn download_installer(
 
         if last_emit.elapsed() >= Duration::from_millis(80) {
             let percent = total
-                .map(|t| if t > 0 { (downloaded as f64 / t as f64) * 100.0 } else { 0.0 })
+                .map(|t| {
+                    if t > 0 {
+                        (downloaded as f64 / t as f64) * 100.0
+                    } else {
+                        0.0
+                    }
+                })
                 .unwrap_or(0.0);
             let _ = app.emit(
                 "update-download-progress",
@@ -257,17 +295,61 @@ pub async fn download_installer(
         .map_err(|e| format!("Dosya tamamlanamadı: {e}"))?;
     drop(file);
 
+    let digest = hasher.finalize();
+    let actual_hash: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+    let mut verified = false;
+
+    if let Some(cs_url) = checksum_url {
+        let _ = app.emit(
+            "update-download-progress",
+            UpdateDownloadProgress {
+                downloaded,
+                total: total.or(Some(downloaded)),
+                percent: 100.0,
+                status: "SHA-256 bütünlüğü doğrulanıyor...".into(),
+            },
+        );
+
+        let cs_resp = client
+            .get(cs_url)
+            .send()
+            .await
+            .map_err(|e| format!("SHA256SUMS.txt indirilemedi: {e}"))?;
+
+        if cs_resp.status().is_success() {
+            let sums_text = cs_resp
+                .text()
+                .await
+                .map_err(|e| format!("SHA256SUMS.txt okunamadı: {e}"))?;
+            if let Some(expected_hash) = parse_expected_sha256(&sums_text, asset_name) {
+                if expected_hash != actual_hash {
+                    let _ = tokio::fs::remove_file(&dest_path).await;
+                    return Err(format!(
+                        "SHA-256 doğrulaması başarısız! Dosya bozulmuş veya değiştirilmiş olabilir. Beklenen: {}, Hesaplanan: {}. Kurulum güvenlik nedeniyle iptal edildi.",
+                        &expected_hash[..12],
+                        &actual_hash[..12]
+                    ));
+                }
+                verified = true;
+            }
+        }
+    }
+
     let _ = app.emit(
         "update-download-progress",
         UpdateDownloadProgress {
             downloaded,
             total: total.or(Some(downloaded)),
             percent: 100.0,
-            status: "Kurulum başlatılıyor...".into(),
+            status: if verified {
+                "SHA-256 doğrulandı — kurulum başlatılıyor...".into()
+            } else {
+                "Kurulum başlatılıyor...".into()
+            },
         },
     );
 
-    Ok(dest_path)
+    Ok((dest_path, Some(actual_hash), verified))
 }
 
 #[cfg(windows)]

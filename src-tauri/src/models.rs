@@ -12,8 +12,21 @@ pub struct Profile {
     pub has_ttl: bool,
     pub is_aggressive: bool,
     pub recommended: bool,
+    #[serde(default)]
+    pub is_custom: bool,
     pub tags: Vec<String>,
     pub note: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomProfile {
+    pub id: String,
+    pub name: String,
+    pub short_label: String,
+    pub description: String,
+    pub args: String,
+    pub uses_dns_redir: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -70,6 +83,18 @@ pub struct AppSettings {
     pub theme: String, // "dark" | "light" | "system"
     #[serde(default = "default_true")]
     pub auto_check_updates: bool,
+    #[serde(default)]
+    pub blacklist_enabled: bool,
+    #[serde(default)]
+    pub blacklist_domains: Vec<String>,
+    #[serde(default)]
+    pub custom_profiles: Vec<CustomProfile>,
+    #[serde(default)]
+    pub auto_connect_on_launch: bool,
+    #[serde(default)]
+    pub start_minimized_to_tray: bool,
+    #[serde(default = "default_true")]
+    pub watchdog_enabled: bool,
 }
 
 impl Default for AppSettings {
@@ -84,6 +109,12 @@ impl Default for AppSettings {
             test_url: "https://discord.com".to_string(),
             theme: "dark".to_string(),
             auto_check_updates: true,
+            blacklist_enabled: false,
+            blacklist_domains: Vec::new(),
+            custom_profiles: Vec::new(),
+            auto_connect_on_launch: false,
+            start_minimized_to_tray: false,
+            watchdog_enabled: true,
         }
     }
 }
@@ -123,6 +154,8 @@ pub struct AppStatus {
     pub binary_dir: Option<String>,
     pub binaries_ok: bool,
     pub testing: bool,
+    pub autostart_enabled: bool,
+    pub watchdog_restarts: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -211,6 +244,7 @@ pub struct UpdateCheckResult {
     pub download_url: Option<String>,
     pub asset_name: Option<String>,
     pub asset_size: Option<u64>,
+    pub checksum_url: Option<String>,
     pub html_url: String,
 }
 
@@ -222,4 +256,3 @@ pub struct UpdateDownloadProgress {
     pub percent: f64,
     pub status: String,
 }
-

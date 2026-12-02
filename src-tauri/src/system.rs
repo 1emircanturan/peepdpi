@@ -271,10 +271,21 @@ pub fn install_and_start_service(
         .output();
     std::thread::sleep(Duration::from_millis(450));
 
-    let bin_path = if args.is_empty() {
+    let formatted_args: Vec<String> = args
+        .iter()
+        .map(|a| {
+            if a.contains(' ') {
+                format!("\"{a}\"")
+            } else {
+                a.clone()
+            }
+        })
+        .collect();
+
+    let bin_path = if formatted_args.is_empty() {
         format!("\"{}\"", exe_path.display())
     } else {
-        format!("\"{}\" {}", exe_path.display(), args.join(" "))
+        format!("\"{}\" {}", exe_path.display(), formatted_args.join(" "))
     };
 
     let create_out = hidden_command("sc.exe")
@@ -516,6 +527,61 @@ pub fn flush_dns_cache() -> Result<String, String> {
         Ok("Windows DNS önbelleği temizlendi.".into())
     } else {
         Err("DNS önbelleği temizlenemedi.".into())
+    }
+}
+
+const AUTOSTART_TASK_NAME: &str = "peepDPI_AutoStart";
+
+pub fn is_autostart_enabled() -> bool {
+    hidden_command("schtasks.exe")
+        .args(["/Query", "/TN", AUTOSTART_TASK_NAME])
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+}
+
+pub fn set_autostart_enabled(enabled: bool) -> Result<String, String> {
+    if enabled {
+        let exe = std::env::current_exe()
+            .map_err(|e| format!("Uygulama yolu alınamadı: {e}"))?;
+        let action = format!("\"{}\" --minimized --autoconnect", exe.display());
+        let out = hidden_command("schtasks.exe")
+            .args([
+                "/Create",
+                "/TN",
+                AUTOSTART_TASK_NAME,
+                "/TR",
+                &action,
+                "/SC",
+                "ONLOGON",
+                "/RL",
+                "HIGHEST",
+                "/F",
+            ])
+            .output()
+            .map_err(|e| format!("Görev Zamanlayıcı çalıştırılamadı: {e}"))?;
+
+        if out.status.success() {
+            Ok("Windows başlangıcında tepside otomatik başlatma (UAC'siz) etkinleştirildi.".into())
+        } else {
+            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            let msg = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            Err(format!(
+                "Otomatik başlangıç görevi oluşturulamadı (Yönetici yetkisi gerekir): {msg} {err}"
+            ))
+        }
+    } else {
+        let out = hidden_command("schtasks.exe")
+            .args(["/Delete", "/TN", AUTOSTART_TASK_NAME, "/F"])
+            .output()
+            .map_err(|e| format!("Görev Zamanlayıcı çalıştırılamadı: {e}"))?;
+
+        if out.status.success() || !is_autostart_enabled() {
+            Ok("Windows başlangıcında otomatik başlatma kapatıldı.".into())
+        } else {
+            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            Err(format!("Otomatik başlangıç görevi silinemedi: {err}"))
+        }
     }
 }
 

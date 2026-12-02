@@ -15,6 +15,9 @@ pub struct InstantProcessState {
     pub active_profile_id: Option<String>,
     pub active_command: Option<String>,
     pub started_at: Option<i64>,
+    pub desired_running: bool,
+    pub desired_profile_id: Option<String>,
+    pub watchdog_restarts: u32,
 }
 
 impl Default for InstantProcessState {
@@ -25,6 +28,9 @@ impl Default for InstantProcessState {
             active_profile_id: None,
             active_command: None,
             started_at: None,
+            desired_running: false,
+            desired_profile_id: None,
+            watchdog_restarts: 0,
         }
     }
 }

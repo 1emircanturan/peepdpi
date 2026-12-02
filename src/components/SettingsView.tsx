@@ -32,8 +32,13 @@ interface SettingsViewProps {
   downloadingUpdate: boolean;
   downloadProgress: UpdateDownloadProgress | null;
   onUpdateSettings: (next: AppSettings) => void;
+  onToggleAutostart: (enabled: boolean) => Promise<void>;
   onCheckUpdates: () => void;
-  onInstallUpdate: (downloadUrl: string, assetName: string) => void;
+  onInstallUpdate: (
+    downloadUrl: string,
+    assetName: string,
+    checksumUrl?: string | null
+  ) => void;
   onOpenExternal: (url: string) => void;
   onRelaunchAdmin: () => void;
   onNavigate: (tab: TabId) => void;
@@ -65,6 +70,33 @@ const THEME_OPTIONS: Array<{
   },
 ];
 
+function ToggleSwitch({
+  checked,
+  disabled,
+  onChange,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (val: boolean) => void;
+}) {
+  return (
+    <label
+      className={`relative inline-flex items-center shrink-0 ${
+        disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
+      }`}
+    >
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+        className="sr-only peer"
+      />
+      <div className="w-11 h-6 rounded-full bg-zinc-200 dark:bg-zinc-800 peer-checked:bg-zinc-950 dark:peer-checked:bg-white transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-5 after:h-5 after:rounded-full after:bg-white dark:after:bg-black peer-checked:after:bg-white dark:peer-checked:after:bg-black after:shadow-sm after:transition-transform peer-checked:after:translate-x-5" />
+    </label>
+  );
+}
+
 export function SettingsView({
   settings,
   status,
@@ -73,6 +105,7 @@ export function SettingsView({
   downloadingUpdate,
   downloadProgress,
   onUpdateSettings,
+  onToggleAutostart,
   onCheckUpdates,
   onInstallUpdate,
   onOpenExternal,
@@ -84,6 +117,7 @@ export function SettingsView({
   );
   const [savedUrl, setSavedUrl] = useState(false);
   const [copiedPath, setCopiedPath] = useState(false);
+  const [autostartBusy, setAutostartBusy] = useState(false);
 
   const handleSaveTestUrl = () => {
     const cleaned = testUrlDraft.trim() || "https://discord.com";
@@ -99,6 +133,15 @@ export function SettingsView({
     setTimeout(() => setCopiedPath(false), 1800);
   };
 
+  const handleAutostart = async (val: boolean) => {
+    setAutostartBusy(true);
+    try {
+      await onToggleAutostart(val);
+    } finally {
+      setAutostartBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
       {/* Header */}
@@ -107,8 +150,8 @@ export function SettingsView({
           Ayarlar
         </h2>
         <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-          Görünüm, tema, güncellemeler, sistem tepsisi ve varsayılan peepDPI
-          davranışlarını özelleştirin.
+          Görünüm, tema, başlangıç otomasyonu, Watchdog ve güncelleme ayarlarını
+          yönetin.
         </p>
       </div>
 
@@ -119,7 +162,8 @@ export function SettingsView({
             Görünüm ve Tema
           </h3>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            Monokrom siyah-beyaz arayüz için tercih ettiğiniz görünümü seçin.
+            Monokrom siyah-beyaz arayüz ve özel başlık çubuğu için görünüm
+            seçin.
           </p>
         </div>
 
@@ -175,68 +219,149 @@ export function SettingsView({
         </div>
       </section>
 
-      {/* Behavior & Updates Settings */}
+      {/* Startup & Automation */}
       <section className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800">
+        <div className="px-5 py-3.5">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+            Başlangıç & Otomasyon (Anlık Mod)
+          </h3>
+        </div>
+
+        {/* Windows Autostart via Task Scheduler (UAC-free) */}
+        <div className="p-5 flex items-center justify-between gap-4">
+          <div>
+            <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
+              Windows Başlangıcında Tepside Otomatik Başlat (UAC&apos;siz)
+            </h4>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              Windows Görev Zamanlayıcı ile oturum açıldığında UAC onayı
+              istemeden sistem tepsisinde sessizce başlar ve bağlanır.
+            </p>
+          </div>
+          <ToggleSwitch
+            checked={Boolean(status?.autostartEnabled)}
+            disabled={autostartBusy || !status?.isAdmin}
+            onChange={handleAutostart}
+          />
+        </div>
+
+        {/* Auto-connect on launch */}
+        <div className="p-5 flex items-center justify-between gap-4">
+          <div>
+            <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
+              Uygulama Açılışında Otomatik Bağlan
+            </h4>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              peepDPI her açıldığında seçili profili otomatik olarak Anlık Modda
+              başlatır.
+            </p>
+          </div>
+          <ToggleSwitch
+            checked={settings.autoConnectOnLaunch}
+            onChange={(autoConnectOnLaunch) =>
+              onUpdateSettings({ ...settings, autoConnectOnLaunch })
+            }
+          />
+        </div>
+
+        {/* Start minimized to tray */}
+        <div className="p-5 flex items-center justify-between gap-4">
+          <div>
+            <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
+              Sistem Tepsisinde Küçültülmüş Başla
+            </h4>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              Uygulama açıldığında pencereyi göstermeden doğrudan sistem
+              tepsisine yerleşir.
+            </p>
+          </div>
+          <ToggleSwitch
+            checked={settings.startMinimizedToTray}
+            onChange={(startMinimizedToTray) =>
+              onUpdateSettings({ ...settings, startMinimizedToTray })
+            }
+          />
+        </div>
+
+        {/* Watchdog */}
+        <div className="p-5 flex items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
+                Otomatik Yeniden Başlatma (Watchdog)
+              </h4>
+              {status && status.watchdogRestarts > 0 && (
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400">
+                  {status.watchdogRestarts} kurtarma
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              Anlık Mod çalışırken motor beklenmedik şekilde kapanırsa otomatik
+              olarak yeniden başlatır (en fazla 5 deneme).
+            </p>
+          </div>
+          <ToggleSwitch
+            checked={settings.watchdogEnabled}
+            onChange={(watchdogEnabled) =>
+              onUpdateSettings({ ...settings, watchdogEnabled })
+            }
+          />
+        </div>
+      </section>
+
+      {/* General & Update Preferences */}
+      <section className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800">
+        <div className="px-5 py-3.5">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+            Genel & Güncelleme Tercihleri
+          </h3>
+        </div>
+
         {/* Auto Check Updates */}
         <div className="p-5 flex items-center justify-between gap-4">
           <div>
-            <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
+            <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
               Açılışta Otomatik Güncelleme Kontrolü
-            </h3>
+            </h4>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
               peepDPI açıldığında GitHub Releases üzerinden yeni sürüm olup
               olmadığını arka planda denetler.
             </p>
           </div>
-          <label className="relative inline-flex items-center cursor-pointer shrink-0">
-            <input
-              type="checkbox"
-              checked={settings.autoCheckUpdates}
-              onChange={(e) =>
-                onUpdateSettings({
-                  ...settings,
-                  autoCheckUpdates: e.target.checked,
-                })
-              }
-              className="sr-only peer"
-            />
-            <div className="w-11 h-6 rounded-full bg-zinc-200 dark:bg-zinc-800 peer-checked:bg-zinc-950 dark:peer-checked:bg-white transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-5 after:h-5 after:rounded-full after:bg-white dark:after:bg-black peer-checked:after:bg-white dark:peer-checked:after:bg-black after:shadow-sm after:transition-transform peer-checked:after:translate-x-5" />
-          </label>
+          <ToggleSwitch
+            checked={settings.autoCheckUpdates}
+            onChange={(autoCheckUpdates) =>
+              onUpdateSettings({ ...settings, autoCheckUpdates })
+            }
+          />
         </div>
 
         {/* Minimize to Tray */}
         <div className="p-5 flex items-center justify-between gap-4">
           <div>
-            <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
+            <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
               Kapatınca Sistem Tepsisine Küçült
-            </h3>
+            </h4>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
               Pencere kapatıldığında peepDPI kapanmaz, sağ altta sistem
               tepsisinde çalışmaya devam eder.
             </p>
           </div>
-          <label className="relative inline-flex items-center cursor-pointer shrink-0">
-            <input
-              type="checkbox"
-              checked={settings.minimizeToTray}
-              onChange={(e) =>
-                onUpdateSettings({
-                  ...settings,
-                  minimizeToTray: e.target.checked,
-                })
-              }
-              className="sr-only peer"
-            />
-            <div className="w-11 h-6 rounded-full bg-zinc-200 dark:bg-zinc-800 peer-checked:bg-zinc-950 dark:peer-checked:bg-white transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-5 after:h-5 after:rounded-full after:bg-white dark:after:bg-black peer-checked:after:bg-white dark:peer-checked:after:bg-black after:shadow-sm after:transition-transform peer-checked:after:translate-x-5" />
-          </label>
+          <ToggleSwitch
+            checked={settings.minimizeToTray}
+            onChange={(minimizeToTray) =>
+              onUpdateSettings({ ...settings, minimizeToTray })
+            }
+          />
         </div>
 
         {/* Default Run Mode */}
         <div className="p-5 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
+            <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
               Varsayılan Çalışma Modu
-            </h3>
+            </h4>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
               Kontrol Paneli açıldığında seçili olacak çalışma yöntemi.
             </p>
@@ -274,9 +399,9 @@ export function SettingsView({
         {/* Default Test Target */}
         <div className="p-5 space-y-2.5">
           <div>
-            <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
+            <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
               Varsayılan Bağlantı Test Hedefi
-            </h3>
+            </h4>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
               Hızlı erişim kontrolü ve Otomatik Profil Testi için başlangıç URL
               adresi.
@@ -322,8 +447,8 @@ export function SettingsView({
                 </span>
               </div>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                © 2026 Emir Can (1emircanturan) · Tüm Hakları Saklıdır · Motor:
-                GoodbyeDPI 0.2.3rc3-turkey
+                © 2026 Emir Can (1emircanturan) · Tüm Hakları Saklıdır ·
+                SHA-256 Doğrulamalı Güncelleyici
               </p>
             </div>
           </div>
@@ -371,15 +496,23 @@ export function SettingsView({
         {updateCheck?.updateAvailable && (
           <div className="rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-black p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs font-semibold">
-                Yeni sürüm indirilebilir: {updateCheck.latestVersion}
+              <div className="flex items-center gap-2 text-xs font-semibold">
+                <span>
+                  Yeni sürüm indirilebilir: {updateCheck.latestVersion}
+                </span>
+                {updateCheck.checksumUrl && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-white/15 dark:bg-black/15">
+                    <ShieldCheck className="w-3 h-3" /> SHA-256
+                  </span>
+                )}
               </div>
               {updateCheck.downloadUrl && updateCheck.assetName ? (
                 <button
                   onClick={() =>
                     onInstallUpdate(
                       updateCheck.downloadUrl!,
-                      updateCheck.assetName!
+                      updateCheck.assetName!,
+                      updateCheck.checksumUrl
                     )
                   }
                   disabled={downloadingUpdate}
@@ -399,13 +532,18 @@ export function SettingsView({
               )}
             </div>
             {downloadingUpdate && downloadProgress && (
-              <div className="h-1.5 rounded-full bg-white/20 dark:bg-black/20 overflow-hidden">
-                <div
-                  className="h-full bg-white dark:bg-black transition-all duration-150"
-                  style={{
-                    width: `${Math.min(100, Math.max(4, downloadProgress.percent))}%`,
-                  }}
-                />
+              <div className="space-y-1">
+                <div className="text-[10px] font-mono opacity-80">
+                  {downloadProgress.status}
+                </div>
+                <div className="h-1.5 rounded-full bg-white/20 dark:bg-black/20 overflow-hidden">
+                  <div
+                    className="h-full bg-white dark:bg-black transition-all duration-150"
+                    style={{
+                      width: `${Math.min(100, Math.max(4, downloadProgress.percent))}%`,
+                    }}
+                  />
+                </div>
               </div>
             )}
           </div>

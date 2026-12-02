@@ -19,8 +19,18 @@ export interface Profile {
   hasTtl: boolean;
   isAggressive: boolean;
   recommended: boolean;
+  isCustom: boolean;
   tags: string[];
   note: string;
+}
+
+export interface CustomProfile {
+  id: string;
+  name: string;
+  shortLabel: string;
+  description: string;
+  args: string;
+  usesDnsRedir: boolean;
 }
 
 export interface DnsPreset {
@@ -50,6 +60,12 @@ export interface AppSettings {
   testUrl: string;
   theme: ThemeMode;
   autoCheckUpdates: boolean;
+  blacklistEnabled: boolean;
+  blacklistDomains: string[];
+  customProfiles: CustomProfile[];
+  autoConnectOnLaunch: boolean;
+  startMinimizedToTray: boolean;
+  watchdogEnabled: boolean;
 }
 
 export interface LogEntry {
@@ -81,6 +97,8 @@ export interface AppStatus {
   binaryDir: string | null;
   binariesOk: boolean;
   testing: boolean;
+  autostartEnabled: boolean;
+  watchdogRestarts: number;
 }
 
 export interface ProfileTestResult {
@@ -153,6 +171,7 @@ export interface UpdateCheckResult {
   downloadUrl: string | null;
   assetName: string | null;
   assetSize: number | null;
+  checksumUrl: string | null;
   htmlUrl: string;
 }
 

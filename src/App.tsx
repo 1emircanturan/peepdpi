@@ -9,10 +9,12 @@ import { DiagnosticsLogsView } from "./components/DiagnosticsLogsView";
 import { ProfilesView } from "./components/ProfilesView";
 import { SettingsView } from "./components/SettingsView";
 import { Sidebar } from "./components/Sidebar";
+import { Titlebar } from "./components/Titlebar";
 import type {
   AppSettings,
   AppStatus,
   ConnectionProbeResult,
+  CustomProfile,
   DiagnosticsReport,
   DnsPreset,
   GithubRelease,
@@ -41,12 +43,37 @@ const DEFAULT_SETTINGS: AppSettings = {
   testUrl: "https://discord.com",
   theme: "dark",
   autoCheckUpdates: true,
+  blacklistEnabled: false,
+  blacklistDomains: [],
+  customProfiles: [],
+  autoConnectOnLaunch: false,
+  startMinimizedToTray: false,
+  watchdogEnabled: true,
 };
 
 interface Toast {
   id: number;
   kind: "success" | "error";
   message: string;
+}
+
+function mergeSettings(raw: Partial<AppSettings>): AppSettings {
+  return {
+    ...DEFAULT_SETTINGS,
+    ...raw,
+    theme: (raw.theme as ThemeMode) || "dark",
+    autoCheckUpdates:
+      typeof raw.autoCheckUpdates === "boolean" ? raw.autoCheckUpdates : true,
+    blacklistEnabled: Boolean(raw.blacklistEnabled),
+    blacklistDomains: Array.isArray(raw.blacklistDomains)
+      ? raw.blacklistDomains
+      : [],
+    customProfiles: Array.isArray(raw.customProfiles) ? raw.customProfiles : [],
+    autoConnectOnLaunch: Boolean(raw.autoConnectOnLaunch),
+    startMinimizedToTray: Boolean(raw.startMinimizedToTray),
+    watchdogEnabled:
+      typeof raw.watchdogEnabled === "boolean" ? raw.watchdogEnabled : true,
+  };
 }
 
 export default function App() {
@@ -136,6 +163,19 @@ export default function App() {
     }
   }, []);
 
+  const refreshProfiles = useCallback(async (selectedId?: string) => {
+    try {
+      const pList = await api.getProfiles();
+      setProfiles(pList);
+      if (selectedId) {
+        const preview = await api.previewCommand(selectedId);
+        setCommandPreview(preview);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
   const refreshAdapters = useCallback(async () => {
     setAdaptersLoading(true);
     try {
@@ -188,10 +228,7 @@ export default function App() {
             );
           }
         } else if (!silent) {
-          showToast(
-            "success",
-            `peepDPI güncel (${res.currentVersion}).`
-          );
+          showToast("success", `peepDPI güncel (${res.currentVersion}).`);
         }
       } catch (e) {
         if (!silent) {
@@ -205,7 +242,11 @@ export default function App() {
   );
 
   const handleInstallUpdate = useCallback(
-    async (downloadUrl: string, assetName: string) => {
+    async (
+      downloadUrl: string,
+      assetName: string,
+      checksumUrl?: string | null
+    ) => {
       setDownloadingUpdate(true);
       setDownloadProgress({
         downloaded: 0,
@@ -214,7 +255,11 @@ export default function App() {
         status: "Bağlanılıyor...",
       });
       try {
-        await api.downloadAndInstallUpdate(downloadUrl, assetName);
+        await api.downloadAndInstallUpdate(
+          downloadUrl,
+          assetName,
+          checksumUrl
+        );
       } catch (e) {
         showToast("error", String(e));
         setDownloadingUpdate(false);
@@ -239,6 +284,7 @@ export default function App() {
   useEffect(() => {
     let unlistenLog: (() => void) | undefined;
     let unlistenStatus: (() => void) | undefined;
+    let unlistenSettings: (() => void) | undefined;
     let unlistenTest: (() => void) | undefined;
     let unlistenUpdate: (() => void) | undefined;
 
@@ -255,23 +301,13 @@ export default function App() {
           ]);
         setProfiles(pList);
         setDnsPresets(dList);
-        const mergedSettings: AppSettings = {
-          ...DEFAULT_SETTINGS,
-          ...savedSettings,
-          theme: (savedSettings.theme as ThemeMode) || "dark",
-          autoCheckUpdates:
-            typeof savedSettings.autoCheckUpdates === "boolean"
-              ? savedSettings.autoCheckUpdates
-              : true,
-        };
-        setSettings(mergedSettings);
-        autoCheck = mergedSettings.autoCheckUpdates;
+        const merged = mergeSettings(savedSettings);
+        setSettings(merged);
+        autoCheck = merged.autoCheckUpdates;
         setStatus(st);
         setLogs(initialLogs);
 
-        const preview = await api.previewCommand(
-          mergedSettings.selectedProfileId
-        );
+        const preview = await api.previewCommand(merged.selectedProfileId);
         setCommandPreview(preview);
       } catch (e) {
         showToast("error", `Başlangıç verileri yüklenemedi: ${String(e)}`);
@@ -291,6 +327,11 @@ export default function App() {
         setStatus(st);
         setTesting(st.testing);
       });
+      unlistenSettings = await api.onSettingsChanged((nextRaw) => {
+        const merged = mergeSettings(nextRaw);
+        setSettings(merged);
+        refreshProfiles(merged.selectedProfileId);
+      });
       unlistenTest = await api.onAutoTestProgress((res) => {
         setTestResults(res);
       });
@@ -307,6 +348,7 @@ export default function App() {
       clearInterval(poll);
       unlistenLog?.();
       unlistenStatus?.();
+      unlistenSettings?.();
       unlistenTest?.();
       unlistenUpdate?.();
     };
@@ -314,6 +356,7 @@ export default function App() {
     handleCheckUpdates,
     refreshAdapters,
     refreshDiagnostics,
+    refreshProfiles,
     refreshReleases,
     refreshStatus,
     showToast,
@@ -326,6 +369,55 @@ export default function App() {
         await api.updateSettings(next);
         const preview = await api.previewCommand(next.selectedProfileId);
         setCommandPreview(preview);
+      } catch (e) {
+        showToast("error", String(e));
+      }
+    },
+    [showToast]
+  );
+
+  const handleSaveCustomProfile = useCallback(
+    async (profile: CustomProfile) => {
+      try {
+        const next = await api.saveCustomProfile(profile);
+        const merged = mergeSettings(next);
+        setSettings(merged);
+        await refreshProfiles(merged.selectedProfileId);
+        showToast("success", `Özel profil kaydedildi: ${profile.name}`);
+      } catch (e) {
+        showToast("error", String(e));
+        throw e;
+      }
+    },
+    [refreshProfiles, showToast]
+  );
+
+  const handleDeleteCustomProfile = useCallback(
+    async (profileId: string) => {
+      try {
+        const next = await api.deleteCustomProfile(profileId);
+        const merged = mergeSettings(next);
+        setSettings(merged);
+        await refreshProfiles(merged.selectedProfileId);
+        showToast("success", "Özel profil silindi.");
+      } catch (e) {
+        showToast("error", String(e));
+      }
+    },
+    [refreshProfiles, showToast]
+  );
+
+  const handleToggleAutostart = useCallback(
+    async (enabled: boolean) => {
+      try {
+        const st = await api.setAutostartEnabled(enabled);
+        setStatus(st);
+        showToast(
+          "success",
+          enabled
+            ? "Windows başlangıcında otomatik başlatma etkinleştirildi."
+            : "Windows başlangıcında otomatik başlatma kapatıldı."
+        );
       } catch (e) {
         showToast("error", String(e));
       }
@@ -550,194 +642,207 @@ export default function App() {
 
   const updateAvailable = Boolean(updateCheck?.updateAvailable);
 
-  return (
-    <div className="h-screen w-screen flex bg-[#f6f6f7] dark:bg-[#050505] text-zinc-950 dark:text-zinc-100 overflow-hidden transition-colors">
-      <Sidebar
-        activeTab={activeTab}
-        onSelectTab={setActiveTab}
-        status={status}
-        resolvedTheme={resolvedTheme}
-        onQuickToggleTheme={(theme) =>
-          handleUpdateSettings({ ...settings, theme })
-        }
-        onRelaunchAdmin={handleRelaunchAdmin}
-        hasDiagWarning={hasDiagWarning}
-        updateAvailable={updateAvailable}
-      />
+  const activeProfileLabel = useMemo(() => {
+    const id = status?.activeProfileId ?? settings.selectedProfileId;
+    return profiles.find((p) => p.id === id)?.shortLabel;
+  }, [profiles, settings.selectedProfileId, status?.activeProfileId]);
 
-      <main className="flex-1 overflow-y-auto bg-grid-subtle p-6 relative">
-        {/* Global New Update Notification Bar */}
-        {updateAvailable &&
-          updateCheck &&
-          !dismissedUpdateBanner &&
-          activeTab !== "changelog" && (
-            <div className="max-w-4xl mx-auto mb-5 rounded-2xl bg-zinc-950 text-white dark:bg-white dark:text-black px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
-              <div className="flex items-center gap-2.5 text-xs min-w-0">
-                <Sparkles className="w-4 h-4 shrink-0" />
-                <span className="font-semibold truncate">
-                  peepDPI {updateCheck.latestVersion} yayınlandı!
-                </span>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  onClick={() => setActiveTab("changelog")}
-                  className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 dark:bg-black/10 dark:hover:bg-black/20 text-[11px] font-medium cursor-pointer"
-                >
-                  Notları Gör
-                </button>
-                {updateCheck.downloadUrl && updateCheck.assetName && (
+  return (
+    <div className="h-screen w-screen flex flex-col bg-[#f6f6f7] dark:bg-[#050505] text-zinc-950 dark:text-zinc-100 overflow-hidden transition-colors border border-zinc-200 dark:border-zinc-800/80">
+      <Titlebar status={status} activeProfileLabel={activeProfileLabel} />
+
+      <div className="flex-1 flex min-h-0 overflow-hidden">
+        <Sidebar
+          activeTab={activeTab}
+          onSelectTab={setActiveTab}
+          status={status}
+          resolvedTheme={resolvedTheme}
+          onQuickToggleTheme={(theme) =>
+            handleUpdateSettings({ ...settings, theme })
+          }
+          onRelaunchAdmin={handleRelaunchAdmin}
+          hasDiagWarning={hasDiagWarning}
+          updateAvailable={updateAvailable}
+        />
+
+        <main className="flex-1 overflow-y-auto bg-grid-subtle p-6 relative">
+          {/* Global New Update Notification Bar */}
+          {updateAvailable &&
+            updateCheck &&
+            !dismissedUpdateBanner &&
+            activeTab !== "changelog" && (
+              <div className="max-w-4xl mx-auto mb-5 rounded-2xl bg-zinc-950 text-white dark:bg-white dark:text-black px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+                <div className="flex items-center gap-2.5 text-xs min-w-0">
+                  <Sparkles className="w-4 h-4 shrink-0" />
+                  <span className="font-semibold truncate">
+                    peepDPI {updateCheck.latestVersion} yayınlandı!
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
                   <button
-                    onClick={() => {
-                      setActiveTab("changelog");
-                      handleInstallUpdate(
-                        updateCheck.downloadUrl!,
-                        updateCheck.assetName!
-                      );
-                    }}
-                    disabled={downloadingUpdate}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-zinc-200 text-black dark:bg-black dark:hover:bg-zinc-800 dark:text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                    onClick={() => setActiveTab("changelog")}
+                    className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 dark:bg-black/10 dark:hover:bg-black/20 text-[11px] font-medium cursor-pointer"
                   >
-                    <Download className="w-3 h-3" />
-                    İndir ve Kur
+                    Notları Gör
                   </button>
-                )}
-                <button
-                  onClick={() => setDismissedUpdateBanner(true)}
-                  className="p-1 rounded-lg opacity-70 hover:opacity-100 cursor-pointer"
-                  aria-label="Kapat"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
+                  {updateCheck.downloadUrl && updateCheck.assetName && (
+                    <button
+                      onClick={() => {
+                        setActiveTab("changelog");
+                        handleInstallUpdate(
+                          updateCheck.downloadUrl!,
+                          updateCheck.assetName!,
+                          updateCheck.checksumUrl
+                        );
+                      }}
+                      disabled={downloadingUpdate}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-zinc-200 text-black dark:bg-black dark:hover:bg-zinc-800 dark:text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      <Download className="w-3 h-3" />
+                      İndir ve Kur
+                    </button>
+                  )}
+                  <button
+                    onClick={() => setDismissedUpdateBanner(true)}
+                    className="p-1 rounded-lg opacity-70 hover:opacity-100 cursor-pointer"
+                    aria-label="Kapat"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
+
+          {activeTab === "dashboard" && (
+            <DashboardView
+              status={status}
+              settings={settings}
+              profiles={profiles}
+              commandPreview={commandPreview}
+              busy={busy}
+              probeResult={probeResult}
+              probing={probing}
+              onChangeMode={(runMode) =>
+                handleUpdateSettings({ ...settings, runMode })
+              }
+              onSelectProfile={(selectedProfileId) =>
+                handleUpdateSettings({ ...settings, selectedProfileId })
+              }
+              onToggleConnect={handleToggleConnect}
+              onInstallService={handleInstallService}
+              onStartService={handleStartService}
+              onStopService={handleStopService}
+              onRemoveService={handleRemoveService}
+              onRelaunchAdmin={handleRelaunchAdmin}
+              onProbeConnection={handleProbeConnection}
+              onNavigate={setActiveTab}
+            />
           )}
 
-        {activeTab === "dashboard" && (
-          <DashboardView
-            status={status}
-            settings={settings}
-            profiles={profiles}
-            commandPreview={commandPreview}
-            busy={busy}
-            probeResult={probeResult}
-            probing={probing}
-            onChangeMode={(runMode) =>
-              handleUpdateSettings({ ...settings, runMode })
-            }
-            onSelectProfile={(selectedProfileId) =>
-              handleUpdateSettings({ ...settings, selectedProfileId })
-            }
-            onToggleConnect={handleToggleConnect}
-            onInstallService={handleInstallService}
-            onStartService={handleStartService}
-            onStopService={handleStopService}
-            onRemoveService={handleRemoveService}
-            onRelaunchAdmin={handleRelaunchAdmin}
-            onProbeConnection={handleProbeConnection}
-            onNavigate={setActiveTab}
-          />
-        )}
+          {activeTab === "profiles" && (
+            <ProfilesView
+              profiles={profiles}
+              dnsPresets={dnsPresets}
+              settings={settings}
+              status={status}
+              commandPreview={commandPreview}
+              busy={busy}
+              onUpdateSettings={handleUpdateSettings}
+              onSaveCustomProfile={handleSaveCustomProfile}
+              onDeleteCustomProfile={handleDeleteCustomProfile}
+              onApplyAndConnect={handleApplyAndConnect}
+            />
+          )}
 
-        {activeTab === "profiles" && (
-          <ProfilesView
-            profiles={profiles}
-            dnsPresets={dnsPresets}
-            settings={settings}
-            status={status}
-            commandPreview={commandPreview}
-            busy={busy}
-            onUpdateSettings={handleUpdateSettings}
-            onApplyAndConnect={handleApplyAndConnect}
-          />
-        )}
+          {activeTab === "autotest" && (
+            <AutoTestView
+              testing={testing}
+              isAdmin={Boolean(status?.isAdmin)}
+              defaultUrl={settings.testUrl}
+              results={testResults}
+              onStartTest={handleStartAutoTest}
+              onCancelTest={handleCancelAutoTest}
+              onApplyProfileAndConnect={handleApplyAndConnect}
+            />
+          )}
 
-        {activeTab === "autotest" && (
-          <AutoTestView
-            testing={testing}
-            isAdmin={Boolean(status?.isAdmin)}
-            defaultUrl={settings.testUrl}
-            results={testResults}
-            onStartTest={handleStartAutoTest}
-            onCancelTest={handleCancelAutoTest}
-            onApplyProfileAndConnect={handleApplyAndConnect}
-          />
-        )}
+          {activeTab === "adapter-dns" && (
+            <AdapterDnsView
+              adapters={adapters}
+              loading={adaptersLoading}
+              isAdmin={Boolean(status?.isAdmin)}
+              onRefresh={refreshAdapters}
+              onApplyDns={handleApplyAdapterDns}
+              onResetDhcp={handleResetAdapterDns}
+              onFlushDns={handleFlushDns}
+            />
+          )}
 
-        {activeTab === "adapter-dns" && (
-          <AdapterDnsView
-            adapters={adapters}
-            loading={adaptersLoading}
-            isAdmin={Boolean(status?.isAdmin)}
-            onRefresh={refreshAdapters}
-            onApplyDns={handleApplyAdapterDns}
-            onResetDhcp={handleResetAdapterDns}
-            onFlushDns={handleFlushDns}
-          />
-        )}
+          {activeTab === "diagnostics" && (
+            <DiagnosticsLogsView
+              diagnostics={diagnostics}
+              diagLoading={diagLoading}
+              logs={logs}
+              onRunDiagnostics={refreshDiagnostics}
+              onClearLogs={handleClearLogs}
+              onRelaunchAdmin={handleRelaunchAdmin}
+              onCleanWinDivert={handleRemoveService}
+            />
+          )}
 
-        {activeTab === "diagnostics" && (
-          <DiagnosticsLogsView
-            diagnostics={diagnostics}
-            diagLoading={diagLoading}
-            logs={logs}
-            onRunDiagnostics={refreshDiagnostics}
-            onClearLogs={handleClearLogs}
-            onRelaunchAdmin={handleRelaunchAdmin}
-            onCleanWinDivert={handleRemoveService}
-          />
-        )}
+          {activeTab === "changelog" && (
+            <ChangelogView
+              releases={releases}
+              releasesLoading={releasesLoading}
+              releasesError={releasesError}
+              updateCheck={updateCheck}
+              checkingUpdate={checkingUpdate}
+              downloadingUpdate={downloadingUpdate}
+              downloadProgress={downloadProgress}
+              onRefreshReleases={refreshReleases}
+              onCheckUpdates={() => handleCheckUpdates(false)}
+              onInstallUpdate={handleInstallUpdate}
+              onOpenExternal={handleOpenExternal}
+            />
+          )}
 
-        {activeTab === "changelog" && (
-          <ChangelogView
-            releases={releases}
-            releasesLoading={releasesLoading}
-            releasesError={releasesError}
-            updateCheck={updateCheck}
-            checkingUpdate={checkingUpdate}
-            downloadingUpdate={downloadingUpdate}
-            downloadProgress={downloadProgress}
-            onRefreshReleases={refreshReleases}
-            onCheckUpdates={() => handleCheckUpdates(false)}
-            onInstallUpdate={handleInstallUpdate}
-            onOpenExternal={handleOpenExternal}
-          />
-        )}
+          {activeTab === "settings" && (
+            <SettingsView
+              settings={settings}
+              status={status}
+              updateCheck={updateCheck}
+              checkingUpdate={checkingUpdate}
+              downloadingUpdate={downloadingUpdate}
+              downloadProgress={downloadProgress}
+              onUpdateSettings={handleUpdateSettings}
+              onToggleAutostart={handleToggleAutostart}
+              onCheckUpdates={() => handleCheckUpdates(false)}
+              onInstallUpdate={handleInstallUpdate}
+              onOpenExternal={handleOpenExternal}
+              onRelaunchAdmin={handleRelaunchAdmin}
+              onNavigate={setActiveTab}
+            />
+          )}
 
-        {activeTab === "settings" && (
-          <SettingsView
-            settings={settings}
-            status={status}
-            updateCheck={updateCheck}
-            checkingUpdate={checkingUpdate}
-            downloadingUpdate={downloadingUpdate}
-            downloadProgress={downloadProgress}
-            onUpdateSettings={handleUpdateSettings}
-            onCheckUpdates={() => handleCheckUpdates(false)}
-            onInstallUpdate={handleInstallUpdate}
-            onOpenExternal={handleOpenExternal}
-            onRelaunchAdmin={handleRelaunchAdmin}
-            onNavigate={setActiveTab}
-          />
-        )}
-
-        {/* Floating Monochrome Toast */}
-        {toast && (
-          <div
-            className={`fixed bottom-5 right-5 z-50 flex items-center gap-2.5 px-4 py-3 rounded-2xl border shadow-2xl text-xs font-medium max-w-md backdrop-blur-md transition-all ${
-              toast.kind === "success"
-                ? "bg-zinc-950 text-white border-zinc-800 dark:bg-white dark:text-black dark:border-zinc-200"
-                : "bg-white text-zinc-950 border-zinc-900 dark:bg-zinc-950 dark:text-white dark:border-white"
-            }`}
-          >
-            {toast.kind === "success" ? (
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-            ) : (
-              <XCircle className="w-4 h-4 shrink-0" />
-            )}
-            <span>{toast.message}</span>
-          </div>
-        )}
-      </main>
+          {/* Floating Monochrome Toast */}
+          {toast && (
+            <div
+              className={`fixed bottom-5 right-5 z-50 flex items-center gap-2.5 px-4 py-3 rounded-2xl border shadow-2xl text-xs font-medium max-w-md backdrop-blur-md transition-all ${
+                toast.kind === "success"
+                  ? "bg-zinc-950 text-white border-zinc-800 dark:bg-white dark:text-black dark:border-zinc-200"
+                  : "bg-white text-zinc-950 border-zinc-900 dark:bg-zinc-950 dark:text-white dark:border-white"
+              }`}
+            >
+              {toast.kind === "success" ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <XCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{toast.message}</span>
+            </div>
+          )}
+        </main>
+      </div>
     </div>
   );
 }

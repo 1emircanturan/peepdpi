@@ -1,6 +1,6 @@
-use crate::models::{AppSettings, CustomDnsConfig, DnsPreset, Profile};
+use crate::models::{AppSettings, CustomDnsConfig, CustomProfile, DnsPreset, Profile};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub fn get_builtin_profiles() -> Vec<Profile> {
     vec![
@@ -14,6 +14,7 @@ pub fn get_builtin_profiles() -> Vec<Profile> {
             has_ttl: true,
             is_aggressive: false,
             recommended: true,
+            is_custom: false,
             tags: vec!["Önerilen".into(), "Dahili DNS".into(), "TTL 5".into()],
             note: "Orijinal dosya: turkey_dnsredir.cmd".into(),
         },
@@ -27,6 +28,7 @@ pub fn get_builtin_profiles() -> Vec<Profile> {
             has_ttl: true,
             is_aggressive: false,
             recommended: false,
+            is_custom: false,
             tags: vec!["Superonline".into(), "Manuel DNS".into(), "TTL 3".into()],
             note: "Orijinal dosya: turkey_dnsredir_alternative_superonline.cmd".into(),
         },
@@ -40,6 +42,7 @@ pub fn get_builtin_profiles() -> Vec<Profile> {
             has_ttl: false,
             is_aggressive: false,
             recommended: false,
+            is_custom: false,
             tags: vec!["Superonline".into(), "Manuel DNS".into(), "TTL Yok".into()],
             note: "Orijinal dosya: turkey_dnsredir_alternative2_superonline.cmd".into(),
         },
@@ -53,6 +56,7 @@ pub fn get_builtin_profiles() -> Vec<Profile> {
             has_ttl: true,
             is_aggressive: false,
             recommended: false,
+            is_custom: false,
             tags: vec!["Superonline".into(), "Dahili DNS".into(), "TTL 3".into()],
             note: "Orijinal dosya: turkey_dnsredir_alternative3_superonline.cmd".into(),
         },
@@ -66,6 +70,7 @@ pub fn get_builtin_profiles() -> Vec<Profile> {
             has_ttl: false,
             is_aggressive: false,
             recommended: false,
+            is_custom: false,
             tags: vec!["Superonline".into(), "Dahili DNS".into(), "TTL Yok".into()],
             note: "Orijinal dosya: turkey_dnsredir_alternative4_superonline.cmd".into(),
         },
@@ -79,6 +84,7 @@ pub fn get_builtin_profiles() -> Vec<Profile> {
             has_ttl: false,
             is_aggressive: true,
             recommended: false,
+            is_custom: false,
             tags: vec!["Superonline".into(), "Dahili DNS".into(), "Agresif -9".into()],
             note: "Orijinal dosya: turkey_dnsredir_alternative5_superonline.cmd".into(),
         },
@@ -92,10 +98,82 @@ pub fn get_builtin_profiles() -> Vec<Profile> {
             has_ttl: false,
             is_aggressive: true,
             recommended: false,
+            is_custom: false,
             tags: vec!["Superonline".into(), "Manuel DNS".into(), "Agresif -9".into()],
             note: "Orijinal dosya: turkey_dnsredir_alternative6_superonline.cmd".into(),
         },
     ]
+}
+
+pub fn validate_custom_args(raw: &str) -> Result<Vec<String>, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("Parametre alanı boş olamaz (ör. -5 --set-ttl 5).".into());
+    }
+    const FORBIDDEN: &[char] = &['"', '\r', '\n', '&', '|', ';', '<', '>', '`', '$'];
+    if trimmed.chars().any(|c| FORBIDDEN.contains(&c)) {
+        return Err("Parametrelerde güvenlik nedeniyle tırnak veya kabuk karakterleri (\", &, |, ;, <, >) kullanılamaz.".into());
+    }
+    let parts: Vec<String> = trimmed
+        .split_whitespace()
+        .map(|s| s.to_string())
+        .collect();
+    if parts.is_empty() {
+        return Err("En az bir parametre girmelisiniz.".into());
+    }
+    Ok(parts)
+}
+
+pub fn custom_to_profile(cp: &CustomProfile) -> Profile {
+    let args = validate_custom_args(&cp.args).unwrap_or_else(|_| vec!["-5".into()]);
+    let has_ttl = args.iter().any(|a| a.contains("ttl"));
+    let is_aggressive = args.iter().any(|a| a == "-9" || a == "-6");
+    let mut tags = vec!["Özel Profil".to_string()];
+    tags.push(if cp.uses_dns_redir {
+        "Dahili DNS".into()
+    } else {
+        "Manuel DNS".into()
+    });
+    if has_ttl {
+        tags.push("TTL".into());
+    }
+
+    Profile {
+        id: cp.id.clone(),
+        name: cp.name.clone(),
+        short_label: if cp.short_label.trim().is_empty() {
+            cp.name.chars().take(16).collect()
+        } else {
+            cp.short_label.clone()
+        },
+        description: if cp.description.trim().is_empty() {
+            format!("Kullanıcı tanımlı parametreler: {}", cp.args.trim())
+        } else {
+            cp.description.clone()
+        },
+        base_args: args,
+        uses_dns_redir: cp.uses_dns_redir,
+        has_ttl,
+        is_aggressive,
+        recommended: false,
+        is_custom: true,
+        tags,
+        note: "Kullanıcı tarafından oluşturulan özel profil".into(),
+    }
+}
+
+pub fn get_all_profiles(custom_profiles: &[CustomProfile]) -> Vec<Profile> {
+    let mut all = get_builtin_profiles();
+    for cp in custom_profiles {
+        all.push(custom_to_profile(cp));
+    }
+    all
+}
+
+pub fn find_profile_in(profile_id: &str, custom_profiles: &[CustomProfile]) -> Option<Profile> {
+    get_all_profiles(custom_profiles)
+        .into_iter()
+        .find(|p| p.id == profile_id)
 }
 
 pub fn get_dns_presets() -> Vec<DnsPreset> {
@@ -148,12 +226,6 @@ pub fn get_dns_presets() -> Vec<DnsPreset> {
     ]
 }
 
-pub fn find_profile(profile_id: &str) -> Option<Profile> {
-    get_builtin_profiles()
-        .into_iter()
-        .find(|p| p.id == profile_id)
-}
-
 pub fn resolve_dns_config(dns_preset_id: &str, custom: &CustomDnsConfig) -> CustomDnsConfig {
     if dns_preset_id == "custom" {
         return custom.clone();
@@ -170,11 +242,91 @@ pub fn resolve_dns_config(dns_preset_id: &str, custom: &CustomDnsConfig) -> Cust
     }
 }
 
+pub fn sanitize_domain(raw: &str) -> Option<String> {
+    let mut s = raw.trim().to_lowercase();
+    for prefix in ["https://", "http://"] {
+        if let Some(rest) = s.strip_prefix(prefix) {
+            s = rest.to_string();
+        }
+    }
+    if let Some((host, _)) = s.split_once('/') {
+        s = host.to_string();
+    }
+    if let Some((host, _)) = s.split_once(':') {
+        s = host.to_string();
+    }
+    let s = s.trim_matches('.').to_string();
+    if s.len() < 3 || !s.contains('.') {
+        return None;
+    }
+    if s.chars()
+        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '-')
+    {
+        Some(s)
+    } else {
+        None
+    }
+}
+
+pub fn blacklist_file_path(for_service: bool) -> PathBuf {
+    if for_service {
+        let prog_data =
+            std::env::var("PROGRAMDATA").unwrap_or_else(|_| "C:\\ProgramData".into());
+        PathBuf::from(prog_data).join("peepDPI").join("blacklist.txt")
+    } else {
+        let base = std::env::var("APPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| std::env::temp_dir());
+        base.join("peepDPI").join("blacklist.txt")
+    }
+}
+
+pub fn sync_blacklist_file(
+    enabled: bool,
+    domains: &[String],
+    for_service: bool,
+) -> Result<Option<PathBuf>, String> {
+    if !enabled {
+        return Ok(None);
+    }
+
+    let mut clean: Vec<String> = domains
+        .iter()
+        .filter_map(|d| sanitize_domain(d))
+        .collect();
+    clean.sort();
+    clean.dedup();
+
+    if clean.is_empty() {
+        return Ok(None);
+    }
+
+    let path = blacklist_file_path(for_service);
+    if let Some(parent) = path.parent() {
+        if fs::create_dir_all(parent).is_err() && for_service {
+            // Fallback to APPDATA if ProgramData is not writable
+            let fallback = blacklist_file_path(false);
+            if let Some(fp) = fallback.parent() {
+                fs::create_dir_all(fp)
+                    .map_err(|e| format!("Blacklist klasörü oluşturulamadı: {e}"))?;
+            }
+            fs::write(&fallback, clean.join("\r\n") + "\r\n")
+                .map_err(|e| format!("Blacklist dosyası yazılamadı: {e}"))?;
+            return Ok(Some(fallback));
+        }
+    }
+
+    fs::write(&path, clean.join("\r\n") + "\r\n")
+        .map_err(|e| format!("Blacklist dosyası yazılamadı: {e}"))?;
+    Ok(Some(path))
+}
+
 pub fn build_profile_args(
     profile: &Profile,
     dns_preset_id: &str,
     custom_dns: &CustomDnsConfig,
     force_dns_redir: Option<bool>,
+    blacklist_path: Option<&Path>,
 ) -> Vec<String> {
     let mut args = profile.base_args.clone();
     let should_use_dns = force_dns_redir.unwrap_or(profile.uses_dns_redir);
@@ -201,7 +353,25 @@ pub fn build_profile_args(
         }
     }
 
+    if let Some(bl) = blacklist_path {
+        args.push("--blacklist".into());
+        args.push(bl.display().to_string());
+    }
+
     args
+}
+
+pub fn format_args_preview(args: &[String]) -> String {
+    args.iter()
+        .map(|a| {
+            if a.contains(' ') {
+                format!("\"{a}\"")
+            } else {
+                a.clone()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 pub fn settings_file_path() -> PathBuf {
