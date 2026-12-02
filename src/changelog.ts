@@ -1,11 +1,26 @@
 import type { GithubRelease } from "./types";
 
-export const APP_VERSION = "1.0.2";
+export const APP_VERSION = "1.0.3";
 export const GITHUB_REPO_SLUG = "1emircanturan/peepdpi";
 export const GITHUB_REPO_URL = `https://github.com/${GITHUB_REPO_SLUG}`;
 export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases`;
 
 export const FALLBACK_RELEASES: GithubRelease[] = [
+  {
+    tagName: "v1.0.3",
+    name: "peepDPI v1.0.3 — Telemetrisiz Hata Bildir Menüsü, Güvenlik Politikası & Wiki",
+    body: [
+      "### Yenilikler",
+      "- **Telemetrisiz Uygulama İçi Hata Bildir Menüsü:** Sıfır telemetri ilkesiyle çalışır; sistemdeki güncel hata ve tanı bulgularına göre kategori, başlık ve açıklamayı otomatik doldurur.",
+      "- **İsteğe Bağlı Maskelenmiş Log & Tanı Ekleri:** Sistem tanı özeti ve hata logları varsayılan olarak kapalıdır; yalnızca siz isterseniz eklenir ve yerel kullanıcı yolları (`C:\\Users\\<USER>`) otomatik gizlenir.",
+      "- **İmzalı GitHub Issues Koruması:** GitHub Issues artık yalnızca peepDPI içindeki **Hata Bildir** menüsünden gelen doğrulanmış raporları kabul eder.",
+      "- **Güvenlik Politikası ve Wiki Rehberi:** Depoya Türkçe `SECURITY.md`, Özel Güvenlik Bildirimi ve kapsamlı Wiki belgeleri eklendi.",
+    ].join("\n"),
+    publishedAt: "2026-12-02T17:40:00Z",
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.3`,
+    prerelease: false,
+    assets: [],
+  },
   {
     tagName: "v1.0.2",
     name: "peepDPI v1.0.2 — Sekmeli Arayüz, Logolu Kurulum & Silmeden Yerinde Güncelleme",
