@@ -968,7 +968,7 @@ async fn download_and_install_update(
             "success",
             "Güncelleme",
             format!(
-                "SHA-256 doğrulaması başarılı ({}...). Kurulum başlatılıyor.",
+                "SHA-256 doğrulaması başarılı ({}...). Uygulama silinmeden güncelleniyor ve otomatik yeniden başlatılacak.",
                 hash_opt
                     .as_deref()
                     .map(|h| &h[..12])
@@ -980,16 +980,22 @@ async fn download_and_install_update(
             &app,
             "info",
             "Güncelleme",
-            format!("İndirme tamamlandı, kurulum başlatılıyor: {}", installer_path.display()),
+            format!(
+                "İndirme tamamlandı, silmeden yerinde güncelleme başlatılıyor: {}",
+                installer_path.display()
+            ),
         );
     }
 
+    let was_instant_running = {
+        let guard = state.process.lock().await;
+        guard.child.is_some() || guard.desired_running
+    };
     let _ = stop_instant_internal(&app, &state, true).await;
 
-    std::process::Command::new(&installer_path)
-        .spawn()
-        .map_err(|e| format!("Kurulum dosyası çalıştırılamadı: {e}"))?;
+    updater::launch_inplace_update(&installer_path, was_instant_running, state.is_admin)?;
 
+    tokio::time::sleep(Duration::from_millis(180)).await;
     app.exit(0);
     Ok(())
 }
@@ -1191,30 +1197,44 @@ pub fn run() {
             let cli_args: Vec<String> = std::env::args().collect();
             let cli_minimized = cli_args.iter().any(|a| a == "--minimized");
             let cli_autoconnect = cli_args.iter().any(|a| a == "--autoconnect");
+            let cli_updated = cli_args.iter().any(|a| a == "--updated");
 
             let saved = app
                 .try_state::<AppState>()
                 .map(|st| {
                     st.push_log(
                         app.handle(),
-                        "info",
-                        "Sistem",
-                        format!(
-                            "peepDPI v{} başlatıldı (Mimari: {}, Yetki: {}).",
-                            updater::CURRENT_VERSION,
-                            st.arch,
-                            if st.is_admin {
-                                "Yönetici"
-                            } else {
-                                "Standart Kullanıcı"
-                            }
-                        ),
+                        if cli_updated { "success" } else { "info" },
+                        if cli_updated { "Güncelleme" } else { "Sistem" },
+                        if cli_updated {
+                            format!(
+                                "peepDPI v{} güncellemesi tamamlandı ve uygulama otomatik olarak yeniden başlatıldı.",
+                                updater::CURRENT_VERSION
+                            )
+                        } else {
+                            format!(
+                                "peepDPI v{} başlatıldı (Mimari: {}, Yetki: {}).",
+                                updater::CURRENT_VERSION,
+                                st.arch,
+                                if st.is_admin {
+                                    "Yönetici"
+                                } else {
+                                    "Standart Kullanıcı"
+                                }
+                            )
+                        },
                     );
                     st.settings.lock().unwrap().clone()
                 })
                 .unwrap_or_default();
 
-            if cli_minimized || saved.start_minimized_to_tray {
+            if cli_updated {
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = win.show();
+                    let _ = win.unminimize();
+                    let _ = win.set_focus();
+                }
+            } else if cli_minimized || saved.start_minimized_to_tray {
                 if let Some(win) = app.get_webview_window("main") {
                     let _ = win.hide();
                 }

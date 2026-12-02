@@ -43,7 +43,7 @@ const MAIN_NAV: Array<{
   {
     id: "profiles",
     label: "Profiller & DNS",
-    subtitle: "7 hazır Türkiye profili",
+    subtitle: "Profiller, Blacklist & DNS",
     icon: Sliders,
   },
   {

@@ -293,8 +293,8 @@ export function ChangelogView({
                       <Download className="w-3.5 h-3.5" />
                     )}
                     {downloadingUpdate
-                      ? "İndiriliyor..."
-                      : "Şimdi İndir ve Kur"}
+                      ? "Güncelleniyor..."
+                      : "Güncelle ve Yeniden Başlat"}
                   </button>
                 ) : (
                   <button
@@ -460,7 +460,7 @@ export function ChangelogView({
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
                         >
                           <Download className="w-3 h-3" />
-                          Bu Sürümü Kur
+                          Kur ve Yeniden Başlat
                         </button>
                       )}
                     </div>

@@ -3,7 +3,7 @@ use crate::models::{
 };
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 use tokio::io::AsyncWriteExt;
@@ -176,8 +176,9 @@ pub async fn check_for_updates() -> Result<UpdateCheckResult, String> {
 }
 
 fn parse_expected_sha256(sums_text: &str, asset_name: &str) -> Option<String> {
-    for line in sums_text.lines() {
-        let trimmed = line.trim();
+    let cleaned = sums_text.trim_start_matches('\u{feff}');
+    for line in cleaned.lines() {
+        let trimmed = line.trim().trim_start_matches('\u{feff}');
         if trimmed.is_empty() || trimmed.starts_with('#') {
             continue;
         }
@@ -342,14 +343,204 @@ pub async fn download_installer(
             total: total.or(Some(downloaded)),
             percent: 100.0,
             status: if verified {
-                "SHA-256 doğrulandı — kurulum başlatılıyor...".into()
+                "SHA-256 doğrulandı — silmeden güncelleniyor ve yeniden başlatılıyor...".into()
             } else {
-                "Kurulum başlatılıyor...".into()
+                "Silmeden güncelleniyor ve yeniden başlatılıyor...".into()
             },
         },
     );
 
     Ok((dest_path, Some(actual_hash), verified))
+}
+
+fn encode_base64(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(((bytes.len() + 2) / 3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+
+        out.push(TABLE[((triple >> 18) & 0x3F) as usize] as char);
+        out.push(TABLE[((triple >> 12) & 0x3F) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[((triple >> 6) & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(triple & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}
+
+fn encode_powershell_utf16le_base64(script: &str) -> String {
+    let mut utf16_bytes = Vec::with_capacity(script.len() * 2);
+    for unit in script.encode_utf16() {
+        utf16_bytes.extend_from_slice(&unit.to_le_bytes());
+    }
+    encode_base64(&utf16_bytes)
+}
+
+#[cfg(windows)]
+fn ps_single_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "''"))
+}
+
+#[cfg(windows)]
+pub fn launch_inplace_update(
+    installer_path: &Path,
+    reconnect_after: bool,
+    is_admin: bool,
+) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
+
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+    const DETACHED_PROCESS: u32 = 0x00000008;
+
+    let current_pid = std::process::id();
+    let current_exe = std::env::current_exe()
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let installer_str = installer_path.to_string_lossy().to_string();
+    let log_path = std::env::temp_dir()
+        .join("peepDPI-update")
+        .join("update.log")
+        .to_string_lossy()
+        .to_string();
+
+    let args_literal = if reconnect_after {
+        "@('--updated', '--autoconnect')"
+    } else {
+        "@('--updated')"
+    };
+
+    let script = format!(
+        r#"$ErrorActionPreference = 'SilentlyContinue'
+$oldPid = {current_pid}
+$installer = {installer_q}
+$fallbackExe = {fallback_q}
+$logFile = {log_q}
+$launchArgs = {args_literal}
+$isAdmin = {is_admin_ps}
+
+function Write-Log($msg) {{
+  try {{
+    $ts = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
+    Add-Content -LiteralPath $logFile -Value "[$ts] $msg" -Encoding UTF8
+  }} catch {{}}
+}}
+
+Write-Log "peepDPI yerinde guncelleme baslatildi (oldPid=$oldPid)"
+
+for ($i = 0; $i -lt 100; $i++) {{
+  if (-not (Get-Process -Id $oldPid -ErrorAction SilentlyContinue)) {{ break }}
+  Start-Sleep -Milliseconds 150
+}}
+Start-Sleep -Milliseconds 350
+
+$exitCode = -1
+for ($attempt = 1; $attempt -le 2; $attempt++) {{
+  Write-Log "NSIS sessiz yerinde kurulum denemesi #$attempt (/S /UPDATE)"
+  try {{
+    if ($isAdmin) {{
+      $p = Start-Process -FilePath $installer -ArgumentList '/S', '/UPDATE' -Wait -PassThru -WindowStyle Hidden
+    }} else {{
+      $p = Start-Process -FilePath $installer -ArgumentList '/S', '/UPDATE' -Verb RunAs -Wait -PassThru
+    }}
+    $exitCode = $p.ExitCode
+  }} catch {{
+    Write-Log "Kurulum baslatma hatasi: $($_.Exception.Message)"
+    $exitCode = -1
+  }}
+  Write-Log "NSIS cikis kodu: $exitCode"
+  if ($exitCode -eq 0) {{ break }}
+  Start-Sleep -Milliseconds 1500
+}}
+
+if ($exitCode -ne 0) {{
+  Write-Log "Sessiz guncelleme basarisiz ($exitCode), pasif kurulum (/P /UPDATE) aciliyor"
+  try {{
+    $p2 = Start-Process -FilePath $installer -ArgumentList '/P', '/UPDATE' -Wait -PassThru
+    $exitCode = $p2.ExitCode
+  }} catch {{}}
+}}
+
+$targetExe = $null
+foreach ($regPath in @('HKLM:\Software\peepdpi\peepDPI', 'HKLM:\Software\WOW6432Node\peepdpi\peepDPI')) {{
+  try {{
+    $regDir = (Get-ItemProperty -Path $regPath -ErrorAction SilentlyContinue).'(default)'
+    if ($regDir) {{
+      $cand = Join-Path $regDir 'peepdpi.exe'
+      if (Test-Path -LiteralPath $cand) {{
+        $targetExe = $cand
+        break
+      }}
+    }}
+  }} catch {{}}
+}}
+
+if (-not $targetExe) {{
+  $pf = Join-Path $env:ProgramFiles 'peepDPI\peepdpi.exe'
+  if (Test-Path -LiteralPath $pf) {{ $targetExe = $pf }}
+}}
+if (-not $targetExe -and $fallbackExe -and (Test-Path -LiteralPath $fallbackExe)) {{
+  $targetExe = $fallbackExe
+}}
+
+if ($targetExe) {{
+  Write-Log "Uygulama yeniden baslatiliyor: $targetExe ($($launchArgs -join ' '))"
+  Start-Process -FilePath $targetExe -ArgumentList $launchArgs
+}} else {{
+  Write-Log "HATA: Yeniden baslatilacak peepdpi.exe bulunamadi."
+}}
+
+if ($exitCode -eq 0) {{
+  Start-Sleep -Milliseconds 500
+  Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue
+}}
+"#,
+        current_pid = current_pid,
+        installer_q = ps_single_quote(&installer_str),
+        fallback_q = ps_single_quote(&current_exe),
+        log_q = ps_single_quote(&log_path),
+        args_literal = args_literal,
+        is_admin_ps = if is_admin { "$true" } else { "$false" },
+    );
+
+    let encoded = encode_powershell_utf16le_base64(&script);
+
+    Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-WindowStyle",
+            "Hidden",
+            "-EncodedCommand",
+            &encoded,
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS)
+        .spawn()
+        .map_err(|e| format!("Yerinde güncelleme yardımcısı başlatılamadı: {e}"))?;
+
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn launch_inplace_update(
+    _installer_path: &Path,
+    _reconnect_after: bool,
+    _is_admin: bool,
+) -> Result<(), String> {
+    Err("Yalnızca Windows desteklenir.".into())
 }
 
 #[cfg(windows)]
@@ -385,4 +576,37 @@ pub fn open_repo_url(url: &str) -> Result<(), String> {
 #[cfg(not(windows))]
 pub fn open_repo_url(_url: &str) -> Result<(), String> {
     Err("Yalnızca Windows desteklenir.".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_is_newer_version() {
+        assert!(is_newer_version("v1.0.2", "1.0.1"));
+        assert!(is_newer_version("1.1.0", "1.0.9"));
+        assert!(!is_newer_version("v1.0.2", "1.0.2"));
+        assert!(!is_newer_version("v1.0.1", "1.0.2"));
+    }
+
+    #[test]
+    fn test_parse_expected_sha256_handles_bom() {
+        let hash = "fcfb2e84f49b2ba2cca5369a8d099db3db7a208668252b51d643b76750395224";
+        let with_bom = format!("\u{feff}{hash}  peepDPI_1.0.2_x64-setup.exe\n");
+        assert_eq!(
+            parse_expected_sha256(&with_bom, "peepDPI_1.0.2_x64-setup.exe"),
+            Some(hash.to_string())
+        );
+    }
+
+    #[test]
+    fn test_encode_powershell_utf16le_base64() {
+        // "hi" in UTF-16LE is [0x68, 0x00, 0x69, 0x00] -> "aABpAA=="
+        assert_eq!(encode_powershell_utf16le_base64("hi"), "aABpAA==");
+        // "a" in UTF-16LE is [0x61, 0x00] -> "YQA="
+        assert_eq!(encode_powershell_utf16le_base64("a"), "YQA=");
+        // "abc" in UTF-16LE is [0x61,0,0x62,0,0x63,0] -> "YQBiAGMA"
+        assert_eq!(encode_powershell_utf16le_base64("abc"), "YQBiAGMA");
+    }
 }

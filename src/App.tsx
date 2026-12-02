@@ -699,7 +699,7 @@ export default function App() {
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-zinc-200 text-black dark:bg-black dark:hover:bg-zinc-800 dark:text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
                     >
                       <Download className="w-3 h-3" />
-                      İndir ve Kur
+                      Güncelle ve Yeniden Başlat
                     </button>
                   )}
                   <button

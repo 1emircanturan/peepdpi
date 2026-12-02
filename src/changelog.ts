@@ -1,11 +1,25 @@
 import type { GithubRelease } from "./types";
 
-export const APP_VERSION = "1.0.1";
+export const APP_VERSION = "1.0.2";
 export const GITHUB_REPO_SLUG = "1emircanturan/peepdpi";
 export const GITHUB_REPO_URL = `https://github.com/${GITHUB_REPO_SLUG}`;
 export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases`;
 
 export const FALLBACK_RELEASES: GithubRelease[] = [
+  {
+    tagName: "v1.0.2",
+    name: "peepDPI v1.0.2 — Sekmeli Arayüz, Logolu Kurulum & Silmeden Yerinde Güncelleme",
+    body: [
+      "### Yenilikler",
+      "- **Sekmeli Ayarlar & Profiller Arayüzü:** `Ayarlar` (Görünüm, Başlangıç & Watchdog, Genel & Test, Güncelleme & Hakkında) ve `Profiller, Özel Parametreler & DNS` (Hazır Profiller, Özel Parametreler, Blacklist, Dahili DNS) sayfaları kendi içinde düzenli alt sekmelere bölündü.",
+      "- **Logolu Kurulum Sihirbazı (NSIS):** Kurulum ve kaldırma dosyası ikonu, yan banner (`sidebar.bmp`) ve üst başlık (`header.bmp`) monokrom peepDPI logosuyla güncellendi.",
+      "- **Silmeden Yerinde Güncelleme & Otomatik Yeniden Başlatma:** Uygulama içi güncellemeler artık eski sürümü kaldırmadan sessizce (`/S /UPDATE`) üzerine kurulur, ayarlarınızı ve profillerinizi korur ve kurulum biter bitmez peepDPI'yı otomatik olarak yeniden başlatır.",
+    ].join("\n"),
+    publishedAt: "2026-12-02T17:15:00Z",
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.2`,
+    prerelease: false,
+    assets: [],
+  },
   {
     tagName: "v1.0.1",
     name: "peepDPI v1.0.1 — Blacklist, Özel Profiller, Watchdog & Özel Başlık Çubuğu",

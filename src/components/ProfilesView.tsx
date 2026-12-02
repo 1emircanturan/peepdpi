@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Check,
   Copy,
@@ -36,6 +36,8 @@ interface ProfilesViewProps {
   onDeleteCustomProfile: (profileId: string) => Promise<void>;
   onApplyAndConnect: (profileId: string) => void;
 }
+
+type ProfilesSubTab = "builtin" | "custom" | "blacklist" | "dns";
 
 const DOMAIN_PACKS: Array<{
   id: string;
@@ -114,6 +116,7 @@ export function ProfilesView({
   onDeleteCustomProfile,
   onApplyAndConnect,
 }: ProfilesViewProps) {
+  const [subTab, setSubTab] = useState<ProfilesSubTab>("builtin");
   const [copied, setCopied] = useState(false);
 
   // Custom Profile Form State
@@ -130,10 +133,24 @@ export function ProfilesView({
   const [domainInput, setDomainInput] = useState("");
   const [domainError, setDomainError] = useState<string | null>(null);
 
+  const builtinProfiles = useMemo(
+    () => profiles.filter((p) => !p.isCustom),
+    [profiles]
+  );
+  const customProfiles = useMemo(
+    () => profiles.filter((p) => p.isCustom),
+    [profiles]
+  );
+
   const selectedProfile =
     profiles.find((p) => p.id === settings.selectedProfileId) ?? profiles[0];
   const selectedDnsPreset =
     dnsPresets.find((d) => d.id === settings.dnsPresetId) ?? dnsPresets[0];
+
+  const dnsBadge =
+    settings.forceDnsRedir === false
+      ? "Kapalı"
+      : selectedDnsPreset?.name.split(" (")[0] ?? "DNS";
 
   const handleCustomDnsChange = (field: keyof CustomDnsConfig, val: string) => {
     const nextCustom: CustomDnsConfig = {
@@ -163,6 +180,7 @@ export function ProfilesView({
     setCpDesc("");
     setCpArgs("-5 --set-ttl 5");
     setCpDnsRedir(true);
+    setSubTab("custom");
     setEditorOpen(true);
   };
 
@@ -174,6 +192,7 @@ export function ProfilesView({
     setCpDesc(raw?.description ?? profile.description);
     setCpArgs(raw?.args ?? profile.baseArgs.join(" "));
     setCpDnsRedir(raw?.usesDnsRedir ?? profile.usesDnsRedir);
+    setSubTab("custom");
     setEditorOpen(true);
   };
 
@@ -254,8 +273,166 @@ export function ProfilesView({
     });
   };
 
+  const renderProfileCard = (profile: Profile) => {
+    const isSelected = settings.selectedProfileId === profile.id;
+    const isRunningThis = status?.activeProfileId === profile.id;
+
+    return (
+      <div
+        key={profile.id}
+        onClick={() =>
+          onUpdateSettings({
+            ...settings,
+            selectedProfileId: profile.id,
+          })
+        }
+        className={`text-left rounded-2xl p-4 border transition-all duration-150 cursor-pointer relative ${
+          isSelected
+            ? "bg-zinc-950 text-white border-zinc-950 dark:bg-white dark:text-black dark:border-white shadow-sm"
+            : "bg-white dark:bg-[#0f0f11] border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600"
+        }`}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            {profile.isCustom ? (
+              <Sliders className="w-4 h-4 shrink-0" />
+            ) : profile.recommended ? (
+              <Sparkles className="w-4 h-4 shrink-0" />
+            ) : profile.isAggressive ? (
+              <Flame className="w-4 h-4 shrink-0" />
+            ) : (
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+            )}
+            <h3 className="text-[13px] font-semibold truncate">
+              {profile.name}
+            </h3>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {profile.isCustom && (
+              <>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openEditProfileForm(profile);
+                  }}
+                  title="Düzenle"
+                  className={`p-1 rounded-md transition-colors cursor-pointer ${
+                    isSelected
+                      ? "hover:bg-white/20 dark:hover:bg-black/15"
+                      : "hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500"
+                  }`}
+                >
+                  <Pencil className="w-3 h-3" />
+                </button>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onDeleteCustomProfile(profile.id);
+                  }}
+                  title="Sil"
+                  className={`p-1 rounded-md transition-colors cursor-pointer ${
+                    isSelected
+                      ? "hover:bg-white/20 dark:hover:bg-black/15"
+                      : "hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500"
+                  }`}
+                >
+                  <Trash2 className="w-3 h-3" />
+                </button>
+              </>
+            )}
+            <div
+              className={`w-4 h-4 rounded-full border flex items-center justify-center ${
+                isSelected
+                  ? "bg-white border-white text-black dark:bg-black dark:border-black dark:text-white"
+                  : "border-zinc-300 dark:border-zinc-700"
+              }`}
+            >
+              {isSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+            </div>
+          </div>
+        </div>
+
+        <p
+          className={`text-[11px] mt-2 leading-relaxed ${
+            isSelected
+              ? "text-zinc-300 dark:text-zinc-600"
+              : "text-zinc-500 dark:text-zinc-400"
+          }`}
+        >
+          {profile.description}
+        </p>
+
+        <div className="flex flex-wrap items-center gap-1.5 mt-3">
+          {isRunningThis && (
+            <span
+              className={`text-[10px] font-semibold px-2 py-0.5 rounded-md ${
+                isSelected
+                  ? "bg-white/20 text-white dark:bg-black/15 dark:text-black"
+                  : "bg-zinc-950 text-white dark:bg-white dark:text-black"
+              }`}
+            >
+              Şu An Aktif
+            </span>
+          )}
+          {profile.tags.map((tag) => (
+            <span
+              key={tag}
+              className={`text-[10px] font-medium px-2 py-0.5 rounded-md ${
+                isSelected
+                  ? "bg-white/15 text-zinc-100 dark:bg-black/10 dark:text-zinc-800"
+                  : "bg-zinc-100 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800"
+              }`}
+            >
+              {tag}
+            </span>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  const tabs: Array<{
+    id: ProfilesSubTab;
+    label: string;
+    icon: typeof ShieldCheck;
+    badge: string;
+    highlightDot?: boolean;
+  }> = [
+    {
+      id: "builtin",
+      label: "Hazır Profiller",
+      icon: ShieldCheck,
+      badge: String(builtinProfiles.length),
+      highlightDot: Boolean(selectedProfile && !selectedProfile.isCustom),
+    },
+    {
+      id: "custom",
+      label: "Özel Parametreler",
+      icon: Sliders,
+      badge: String(customProfiles.length),
+      highlightDot: Boolean(selectedProfile?.isCustom),
+    },
+    {
+      id: "blacklist",
+      label: "Blacklist",
+      icon: Filter,
+      badge: settings.blacklistEnabled
+        ? `${settings.blacklistDomains.length} aktif`
+        : String(settings.blacklistDomains.length),
+      highlightDot:
+        settings.blacklistEnabled && settings.blacklistDomains.length > 0,
+    },
+    {
+      id: "dns",
+      label: "Dahili DNS",
+      icon: Globe2,
+      badge: dnsBadge,
+    },
+  ];
+
   return (
-    <div className="space-y-6 max-w-4xl mx-auto">
+    <div className="space-y-5 max-w-4xl mx-auto">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -263,19 +440,20 @@ export function ProfilesView({
             Profiller, Özel Parametreler & DNS
           </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            7 hazır Türkiye profili, kendi özel profilleriniz, dahili DNS ve
-            domain bazlı Blacklist yönetimi.
+            Hazır Türkiye profilleri, özel parametreler, Blacklist ve dahili DNS
+            ayarlarını ayrı sekmelerde yönetin.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={openNewProfileForm}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-zinc-100 dark:bg-[#0f0f11] dark:hover:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-white text-xs font-medium transition-colors cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            Özel Profil Oluştur
-          </button>
+          {selectedProfile && (
+            <span className="text-[11px] font-medium px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300">
+              Seçili:{" "}
+              <strong className="text-zinc-950 dark:text-white">
+                {selectedProfile.shortLabel}
+              </strong>
+            </span>
+          )}
           <button
             onClick={() => onApplyAndConnect(settings.selectedProfileId)}
             disabled={busy}
@@ -289,549 +467,532 @@ export function ProfilesView({
         </div>
       </div>
 
-      {/* Custom Profile Editor Drawer */}
-      {editorOpen && (
-        <div className="rounded-2xl bg-white dark:bg-[#0f0f11] border-2 border-zinc-950 dark:border-white p-5 space-y-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Sliders className="w-4 h-4 text-zinc-950 dark:text-white" />
-              <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
-                {editingId ? "Özel Profili Düzenle" : "Yeni Özel Profil Oluştur"}
-              </h3>
-            </div>
-            <button
-              onClick={() => setEditorOpen(false)}
-              className="p-1 rounded-lg text-zinc-500 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400 mb-1">
-                Profil Adı
-              </label>
-              <input
-                type="text"
-                value={cpName}
-                onChange={(e) => setCpName(e.target.value)}
-                placeholder="Örn: TurkNet Özel Ayarım"
-                className="w-full bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400 mb-1">
-                Kısa Etiket (Tepsi menüsü için)
-              </label>
-              <input
-                type="text"
-                value={cpShort}
-                onChange={(e) => setCpShort(e.target.value)}
-                placeholder="Örn: TurkNet Özel"
-                className="w-full bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400 mb-1">
-              Açıklama (Opsiyonel)
-            </label>
-            <input
-              type="text"
-              value={cpDesc}
-              onChange={(e) => setCpDesc(e.target.value)}
-              placeholder="Bu profilin hangi ağda iyi çalıştığını not edebilirsiniz"
-              className="w-full bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400 mb-1">
-              GoodbyeDPI Parametreleri
-            </label>
-            <input
-              type="text"
-              value={cpArgs}
-              onChange={(e) => setCpArgs(e.target.value)}
-              placeholder="-5 --set-ttl 5 --wrong-checksum"
-              className="w-full bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
-            />
-            <div className="flex flex-wrap items-center gap-1.5 mt-2">
-              <span className="text-[10px] text-zinc-500">Hızlı bayrak ekle:</span>
-              {FLAG_CHIPS.map((flag) => (
-                <button
-                  key={flag}
-                  type="button"
-                  onClick={() => appendFlagChip(flag)}
-                  className="font-mono text-[10px] px-2 py-0.5 rounded-md bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 cursor-pointer"
-                >
-                  + {flag}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <label className="inline-flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={cpDnsRedir}
-                onChange={(e) => setCpDnsRedir(e.target.checked)}
-                className="accent-zinc-950 dark:accent-white w-4 h-4 rounded"
-              />
-              Dahili DNS Yönlendirme (`--dns-addr`) uygula
-            </label>
-
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setEditorOpen(false)}
-                className="px-3.5 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs font-medium cursor-pointer"
-              >
-                İptal
-              </button>
-              <button
-                onClick={handleSaveCustom}
-                disabled={savingCp || !cpName.trim() || !cpArgs.trim()}
-                className="px-4 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-              >
-                {savingCp ? "Kaydediliyor..." : "Profili Kaydet"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Profiles Grid (Built-in + Custom) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {profiles.map((profile) => {
-          const isSelected = settings.selectedProfileId === profile.id;
-          const isRunningThis = status?.activeProfileId === profile.id;
-
+      {/* Internal Sub-Tabs */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800">
+        {tabs.map((tab) => {
+          const Icon = tab.icon;
+          const active = subTab === tab.id;
           return (
-            <div
-              key={profile.id}
-              onClick={() =>
-                onUpdateSettings({
-                  ...settings,
-                  selectedProfileId: profile.id,
-                })
-              }
-              className={`text-left rounded-2xl p-4 border transition-all duration-150 cursor-pointer relative ${
-                isSelected
-                  ? "bg-zinc-950 text-white border-zinc-950 dark:bg-white dark:text-black dark:border-white shadow-sm"
-                  : "bg-white dark:bg-[#0f0f11] border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600"
+            <button
+              key={tab.id}
+              onClick={() => setSubTab(tab.id)}
+              className={`flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-all cursor-pointer ${
+                active
+                  ? "bg-zinc-950 text-white dark:bg-white dark:text-black shadow-sm"
+                  : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900"
               }`}
             >
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  {profile.isCustom ? (
-                    <Sliders className="w-4 h-4 shrink-0" />
-                  ) : profile.recommended ? (
-                    <Sparkles className="w-4 h-4 shrink-0" />
-                  ) : profile.isAggressive ? (
-                    <Flame className="w-4 h-4 shrink-0" />
-                  ) : (
-                    <ShieldCheck className="w-4 h-4 shrink-0" />
-                  )}
-                  <h3 className="text-[13px] font-semibold truncate">
-                    {profile.name}
-                  </h3>
-                </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {profile.isCustom && (
-                    <>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openEditProfileForm(profile);
-                        }}
-                        title="Düzenle"
-                        className={`p-1 rounded-md transition-colors cursor-pointer ${
-                          isSelected
-                            ? "hover:bg-white/20 dark:hover:bg-black/15"
-                            : "hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500"
-                        }`}
-                      >
-                        <Pencil className="w-3 h-3" />
-                      </button>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onDeleteCustomProfile(profile.id);
-                        }}
-                        title="Sil"
-                        className={`p-1 rounded-md transition-colors cursor-pointer ${
-                          isSelected
-                            ? "hover:bg-white/20 dark:hover:bg-black/15"
-                            : "hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500"
-                        }`}
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </>
-                  )}
-                  <div
-                    className={`w-4 h-4 rounded-full border flex items-center justify-center ${
-                      isSelected
-                        ? "bg-white border-white text-black dark:bg-black dark:border-black dark:text-white"
-                        : "border-zinc-300 dark:border-zinc-700"
-                    }`}
-                  >
-                    {isSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
-                  </div>
-                </div>
-              </div>
-
-              <p
-                className={`text-[11px] mt-2 leading-relaxed ${
-                  isSelected
-                    ? "text-zinc-300 dark:text-zinc-600"
-                    : "text-zinc-500 dark:text-zinc-400"
+              <Icon className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{tab.label}</span>
+              <span
+                className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md shrink-0 ${
+                  active
+                    ? "bg-white/20 text-white dark:bg-black/15 dark:text-black"
+                    : tab.highlightDot
+                    ? "bg-zinc-900 text-white dark:bg-zinc-200 dark:text-black"
+                    : "bg-zinc-100 dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400"
                 }`}
               >
-                {profile.description}
-              </p>
-
-              <div className="flex flex-wrap items-center gap-1.5 mt-3">
-                {isRunningThis && (
-                  <span
-                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-md ${
-                      isSelected
-                        ? "bg-white/20 text-white dark:bg-black/15 dark:text-black"
-                        : "bg-zinc-950 text-white dark:bg-white dark:text-black"
-                    }`}
-                  >
-                    Şu An Aktif
-                  </span>
-                )}
-                {profile.tags.map((tag) => (
-                  <span
-                    key={tag}
-                    className={`text-[10px] font-medium px-2 py-0.5 rounded-md ${
-                      isSelected
-                        ? "bg-white/15 text-zinc-100 dark:bg-black/10 dark:text-zinc-800"
-                        : "bg-zinc-100 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800"
-                    }`}
-                  >
-                    {tag}
-                  </span>
-                ))}
-              </div>
-            </div>
+                {tab.badge}
+              </span>
+            </button>
           );
         })}
       </div>
 
-      {/* Domain List / Blacklist Section */}
-      <div className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <Filter className="w-4 h-4 text-zinc-900 dark:text-white" />
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
-                  Domain Listesi / Blacklist (`--blacklist`)
-                </h3>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400">
-                  {settings.blacklistDomains.length} domain
-                </span>
-              </div>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                Etkinleştirildiğinde DPI atlatma yalnızca aşağıdaki alan
-                adlarına uygulanır; banka, e-Devlet ve diğer siteler
-                etkilenmez.
-              </p>
-            </div>
-          </div>
-
-          <label className="relative inline-flex items-center cursor-pointer shrink-0">
-            <input
-              type="checkbox"
-              checked={settings.blacklistEnabled}
-              onChange={(e) =>
-                onUpdateSettings({
-                  ...settings,
-                  blacklistEnabled: e.target.checked,
-                })
-              }
-              className="sr-only peer"
-            />
-            <div className="w-11 h-6 rounded-full bg-zinc-200 dark:bg-zinc-800 peer-checked:bg-zinc-950 dark:peer-checked:bg-white transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-5 after:h-5 after:rounded-full after:bg-white dark:after:bg-black peer-checked:after:bg-white dark:peer-checked:after:bg-black after:shadow-sm after:transition-transform peer-checked:after:translate-x-5" />
-          </label>
+      {/* TAB 1: Built-in Profiles */}
+      {subTab === "builtin" && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {builtinProfiles.map(renderProfileCard)}
         </div>
+      )}
 
-        {/* Ready-made Packs */}
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[11px] text-zinc-500">Hazır Paketler:</span>
-          {DOMAIN_PACKS.map((pack) => {
-            const active = pack.domains.every((d) =>
-              settings.blacklistDomains.includes(d)
-            );
-            return (
-              <button
-                key={pack.id}
-                onClick={() => handleTogglePack(pack.domains)}
-                className={`inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-lg border transition-colors cursor-pointer ${
-                  active
-                    ? "bg-zinc-950 text-white border-zinc-950 dark:bg-white dark:text-black dark:border-white"
-                    : "bg-zinc-50 dark:bg-black border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-400 dark:hover:border-zinc-600"
-                }`}
-              >
-                {active ? (
-                  <Check className="w-3 h-3" />
-                ) : (
-                  <Plus className="w-3 h-3" />
-                )}
-                {pack.label} ({pack.domains.length})
-              </button>
-            );
-          })}
-          {settings.blacklistDomains.length > 0 && (
-            <button
-              onClick={() =>
-                onUpdateSettings({ ...settings, blacklistDomains: [] })
-              }
-              className="ml-auto text-[11px] text-zinc-500 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
-            >
-              Listeyi Temizle
-            </button>
-          )}
-        </div>
-
-        {/* Add Custom Domain */}
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={domainInput}
-            onChange={(e) => {
-              setDomainInput(e.target.value);
-              if (domainError) setDomainError(null);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                handleAddDomain();
-              }
-            }}
-            placeholder="Domain ekle (ör. discord.com, roblox.com)"
-            className="flex-1 bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
-          />
-          <button
-            onClick={handleAddDomain}
-            disabled={!domainInput.trim()}
-            className="px-4 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 shrink-0"
-          >
-            Ekle
-          </button>
-        </div>
-
-        {domainError && (
-          <p className="text-[11px] text-zinc-700 dark:text-zinc-300 font-medium">
-            {domainError}
-          </p>
-        )}
-
-        {/* Domain Chips */}
-        {settings.blacklistDomains.length > 0 ? (
-          <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto pt-1">
-            {settings.blacklistDomains.map((d) => (
-              <span
-                key={d}
-                className="inline-flex items-center gap-1.5 font-mono text-[11px] px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-black border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200"
-              >
-                {d}
-                <button
-                  onClick={() => handleRemoveDomain(d)}
-                  className="text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
-                  aria-label={`${d} kaldır`}
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </span>
-            ))}
-          </div>
-        ) : (
-          <p className="text-[11px] text-zinc-500">
-            Henüz domain eklenmedi. Yukarıdaki hazır paketlere tıklayarak hızlıca
-            ekleyebilirsiniz.
-          </p>
-        )}
-      </div>
-
-      {/* Built-in DNS Redirect Selector */}
-      <div className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <Globe2 className="w-4 h-4 text-zinc-900 dark:text-white" />
+      {/* TAB 2: Custom Profiles / Custom Parameters */}
+      {subTab === "custom" && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 px-5 py-4">
             <div>
               <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
-                Dahili DNS Yönlendirme Seçici
+                Özel Profiller & Parametreler
               </h3>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                DNS yönlendirmesi kullanan profillerde (`--dns-addr`) hangi DNS
-                sunucusunun kullanılacağını seçin.
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                Kendi GoodbyeDPI bayraklarınızla sınırsız özel profil
+                oluşturabilir, düzenleyebilir ve tepsi menüsünden seçebilirsiniz.
               </p>
             </div>
-          </div>
-
-          <select
-            value={
-              settings.forceDnsRedir === null
-                ? "auto"
-                : settings.forceDnsRedir
-                ? "on"
-                : "off"
-            }
-            onChange={(e) => {
-              const v = e.target.value;
-              onUpdateSettings({
-                ...settings,
-                forceDnsRedir: v === "auto" ? null : v === "on",
-              });
-            }}
-            className="bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 text-xs rounded-xl px-3 py-1.5 focus:outline-none focus:border-zinc-950 dark:focus:border-white cursor-pointer"
-          >
-            <option value="auto" className="bg-white dark:bg-zinc-950">
-              Profil Varsayılanı (
-              {selectedProfile?.usesDnsRedir ? "Açık" : "Kapalı"})
-            </option>
-            <option value="on" className="bg-white dark:bg-zinc-950">
-              Tüm Profillerde Zorla Açık
-            </option>
-            <option value="off" className="bg-white dark:bg-zinc-950">
-              Dahili DNS Kapalı
-            </option>
-          </select>
-        </div>
-
-        {/* DNS Preset Pills */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-          {dnsPresets.map((preset) => {
-            const active = settings.dnsPresetId === preset.id;
-            return (
-              <button
-                key={preset.id}
-                onClick={() =>
-                  onUpdateSettings({
-                    ...settings,
-                    dnsPresetId: preset.id,
-                  })
-                }
-                className={`rounded-xl p-2.5 text-left border transition-all cursor-pointer ${
-                  active
-                    ? "bg-zinc-950 text-white border-zinc-950 dark:bg-white dark:text-black dark:border-white"
-                    : "bg-zinc-50 dark:bg-black border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-400 dark:hover:border-zinc-600"
-                }`}
-              >
-                <div className="text-xs font-semibold truncate">
-                  {preset.name.split(" (")[0]}
-                </div>
-                <div
-                  className={`text-[10px] font-mono mt-0.5 truncate ${
-                    active
-                      ? "text-zinc-300 dark:text-zinc-600"
-                      : "text-zinc-500 dark:text-zinc-400"
-                  }`}
-                >
-                  {preset.id === "custom"
-                    ? `${settings.customDns.ipv4}:${settings.customDns.ipv4Port}`
-                    : `${preset.ipv4}:${preset.ipv4Port}`}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        {selectedDnsPreset && (
-          <div className="flex items-start gap-2 text-[11px] text-zinc-600 dark:text-zinc-400 bg-zinc-50 dark:bg-black border border-zinc-200/70 dark:border-zinc-800/70 rounded-xl px-3 py-2">
-            <Info className="w-3.5 h-3.5 text-zinc-800 dark:text-zinc-200 shrink-0 mt-0.5" />
-            <span>{selectedDnsPreset.note}</span>
-          </div>
-        )}
-
-        {/* Custom DNS Form */}
-        {settings.dnsPresetId === "custom" && (
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-1">
-            <div>
-              <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">
-                IPv4 Adresi
-              </label>
-              <input
-                type="text"
-                value={settings.customDns.ipv4}
-                onChange={(e) => handleCustomDnsChange("ipv4", e.target.value)}
-                placeholder="77.88.8.8"
-                className="w-full bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">
-                IPv4 Port
-              </label>
-              <input
-                type="number"
-                value={settings.customDns.ipv4Port}
-                onChange={(e) =>
-                  handleCustomDnsChange("ipv4Port", e.target.value)
-                }
-                placeholder="1253"
-                className="w-full bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">
-                IPv6 Adresi (Opsiyonel)
-              </label>
-              <input
-                type="text"
-                value={settings.customDns.ipv6}
-                onChange={(e) => handleCustomDnsChange("ipv6", e.target.value)}
-                placeholder="2a02:6b8::feed:0ff"
-                className="w-full bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">
-                IPv6 Port
-              </label>
-              <input
-                type="number"
-                value={settings.customDns.ipv6Port}
-                onChange={(e) =>
-                  handleCustomDnsChange("ipv6Port", e.target.value)
-                }
-                placeholder="1253"
-                className="w-full bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
-              />
-            </div>
-          </div>
-        )}
-
-        {/* Live Command Preview */}
-        <div className="pt-1">
-          <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400 mb-1.5">
-            <span>Canlı Komut Önizlemesi</span>
             <button
-              onClick={handleCopy}
-              className="inline-flex items-center gap-1 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
+              onClick={openNewProfileForm}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold transition-colors cursor-pointer shrink-0"
             >
-              {copied ? (
-                <>
-                  <Check className="w-3.5 h-3.5" /> Kopyalandı
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5" /> Kopyala
-                </>
-              )}
+              <Plus className="w-3.5 h-3.5" />
+              Yeni Özel Profil
             </button>
           </div>
-          <div className="rounded-xl bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 px-3.5 py-2.5 font-mono text-xs text-zinc-900 dark:text-zinc-200 break-all">
-            {commandPreview}
+
+          {editorOpen && (
+            <div className="rounded-2xl bg-white dark:bg-[#0f0f11] border-2 border-zinc-950 dark:border-white p-5 space-y-4 shadow-sm">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Sliders className="w-4 h-4 text-zinc-950 dark:text-white" />
+                  <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
+                    {editingId
+                      ? "Özel Profili Düzenle"
+                      : "Yeni Özel Profil Oluştur"}
+                  </h3>
+                </div>
+                <button
+                  onClick={() => setEditorOpen(false)}
+                  className="p-1 rounded-lg text-zinc-500 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400 mb-1">
+                    Profil Adı
+                  </label>
+                  <input
+                    type="text"
+                    value={cpName}
+                    onChange={(e) => setCpName(e.target.value)}
+                    placeholder="Örn: TurkNet Özel Ayarım"
+                    className="w-full bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400 mb-1">
+                    Kısa Etiket (Tepsi menüsü için)
+                  </label>
+                  <input
+                    type="text"
+                    value={cpShort}
+                    onChange={(e) => setCpShort(e.target.value)}
+                    placeholder="Örn: TurkNet Özel"
+                    className="w-full bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400 mb-1">
+                  Açıklama (Opsiyonel)
+                </label>
+                <input
+                  type="text"
+                  value={cpDesc}
+                  onChange={(e) => setCpDesc(e.target.value)}
+                  placeholder="Bu profilin hangi ağda iyi çalıştığını not edebilirsiniz"
+                  className="w-full bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400 mb-1">
+                  GoodbyeDPI Parametreleri
+                </label>
+                <input
+                  type="text"
+                  value={cpArgs}
+                  onChange={(e) => setCpArgs(e.target.value)}
+                  placeholder="-5 --set-ttl 5 --wrong-checksum"
+                  className="w-full bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
+                />
+                <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                  <span className="text-[10px] text-zinc-500">
+                    Hızlı bayrak ekle:
+                  </span>
+                  {FLAG_CHIPS.map((flag) => (
+                    <button
+                      key={flag}
+                      type="button"
+                      onClick={() => appendFlagChip(flag)}
+                      className="font-mono text-[10px] px-2 py-0.5 rounded-md bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                    >
+                      + {flag}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <label className="inline-flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={cpDnsRedir}
+                    onChange={(e) => setCpDnsRedir(e.target.checked)}
+                    className="accent-zinc-950 dark:accent-white w-4 h-4 rounded"
+                  />
+                  Dahili DNS Yönlendirme (`--dns-addr`) uygula
+                </label>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setEditorOpen(false)}
+                    className="px-3.5 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs font-medium cursor-pointer"
+                  >
+                    İptal
+                  </button>
+                  <button
+                    onClick={handleSaveCustom}
+                    disabled={savingCp || !cpName.trim() || !cpArgs.trim()}
+                    className="px-4 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {savingCp ? "Kaydediliyor..." : "Profili Kaydet"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {customProfiles.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {customProfiles.map(renderProfileCard)}
+            </div>
+          ) : (
+            !editorOpen && (
+              <div className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-dashed border-zinc-300 dark:border-zinc-700 p-10 text-center space-y-3">
+                <div className="w-10 h-10 rounded-2xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 mx-auto flex items-center justify-center">
+                  <Sliders className="w-4 h-4 text-zinc-700 dark:text-zinc-300" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
+                    Henüz özel profil oluşturmadınız
+                  </h4>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 max-w-md mx-auto">
+                    İnternet sağlayıcınıza özel TTL, fragmentasyon veya fake
+                    paket parametreleriyle kendi profilinizi kaydedebilirsiniz.
+                  </p>
+                </div>
+                <button
+                  onClick={openNewProfileForm}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  İlk Özel Profili Oluştur
+                </button>
+              </div>
+            )
+          )}
+        </div>
+      )}
+
+      {/* TAB 3: Domain List / Blacklist */}
+      {subTab === "blacklist" && (
+        <div className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <Filter className="w-4 h-4 text-zinc-900 dark:text-white" />
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
+                    Domain Listesi / Blacklist (`--blacklist`)
+                  </h3>
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400">
+                    {settings.blacklistDomains.length} domain
+                  </span>
+                </div>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  Etkinleştirildiğinde DPI atlatma yalnızca aşağıdaki alan
+                  adlarına uygulanır; banka, e-Devlet ve diğer siteler
+                  etkilenmez.
+                </p>
+              </div>
+            </div>
+
+            <label className="relative inline-flex items-center cursor-pointer shrink-0">
+              <input
+                type="checkbox"
+                checked={settings.blacklistEnabled}
+                onChange={(e) =>
+                  onUpdateSettings({
+                    ...settings,
+                    blacklistEnabled: e.target.checked,
+                  })
+                }
+                className="sr-only peer"
+              />
+              <div className="w-11 h-6 rounded-full bg-zinc-200 dark:bg-zinc-800 peer-checked:bg-zinc-950 dark:peer-checked:bg-white transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-5 after:h-5 after:rounded-full after:bg-white dark:after:bg-black peer-checked:after:bg-white dark:peer-checked:after:bg-black after:shadow-sm after:transition-transform peer-checked:after:translate-x-5" />
+            </label>
           </div>
+
+          {/* Ready-made Packs */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] text-zinc-500">Hazır Paketler:</span>
+            {DOMAIN_PACKS.map((pack) => {
+              const active = pack.domains.every((d) =>
+                settings.blacklistDomains.includes(d)
+              );
+              return (
+                <button
+                  key={pack.id}
+                  onClick={() => handleTogglePack(pack.domains)}
+                  className={`inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-lg border transition-colors cursor-pointer ${
+                    active
+                      ? "bg-zinc-950 text-white border-zinc-950 dark:bg-white dark:text-black dark:border-white"
+                      : "bg-zinc-50 dark:bg-black border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-400 dark:hover:border-zinc-600"
+                  }`}
+                >
+                  {active ? (
+                    <Check className="w-3 h-3" />
+                  ) : (
+                    <Plus className="w-3 h-3" />
+                  )}
+                  {pack.label} ({pack.domains.length})
+                </button>
+              );
+            })}
+            {settings.blacklistDomains.length > 0 && (
+              <button
+                onClick={() =>
+                  onUpdateSettings({ ...settings, blacklistDomains: [] })
+                }
+                className="ml-auto text-[11px] text-zinc-500 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
+              >
+                Listeyi Temizle
+              </button>
+            )}
+          </div>
+
+          {/* Add Custom Domain */}
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={domainInput}
+              onChange={(e) => {
+                setDomainInput(e.target.value);
+                if (domainError) setDomainError(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleAddDomain();
+                }
+              }}
+              placeholder="Domain ekle (ör. discord.com, roblox.com)"
+              className="flex-1 bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
+            />
+            <button
+              onClick={handleAddDomain}
+              disabled={!domainInput.trim()}
+              className="px-4 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+            >
+              Ekle
+            </button>
+          </div>
+
+          {domainError && (
+            <p className="text-[11px] text-zinc-700 dark:text-zinc-300 font-medium">
+              {domainError}
+            </p>
+          )}
+
+          {/* Domain Chips */}
+          {settings.blacklistDomains.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5 max-h-52 overflow-y-auto pt-1">
+              {settings.blacklistDomains.map((d) => (
+                <span
+                  key={d}
+                  className="inline-flex items-center gap-1.5 font-mono text-[11px] px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-black border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200"
+                >
+                  {d}
+                  <button
+                    onClick={() => handleRemoveDomain(d)}
+                    className="text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
+                    aria-label={`${d} kaldır`}
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className="text-[11px] text-zinc-500">
+              Henüz domain eklenmedi. Yukarıdaki hazır paketlere tıklayarak
+              hızlıca ekleyebilirsiniz.
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* TAB 4: Built-in DNS Redirect Selector */}
+      {subTab === "dns" && (
+        <div className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <Globe2 className="w-4 h-4 text-zinc-900 dark:text-white" />
+              <div>
+                <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
+                  Dahili DNS Yönlendirme Seçici
+                </h3>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  DNS yönlendirmesi kullanan profillerde (`--dns-addr`) hangi
+                  DNS sunucusunun kullanılacağını seçin.
+                </p>
+              </div>
+            </div>
+
+            <select
+              value={
+                settings.forceDnsRedir === null
+                  ? "auto"
+                  : settings.forceDnsRedir
+                  ? "on"
+                  : "off"
+              }
+              onChange={(e) => {
+                const v = e.target.value;
+                onUpdateSettings({
+                  ...settings,
+                  forceDnsRedir: v === "auto" ? null : v === "on",
+                });
+              }}
+              className="bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 text-xs rounded-xl px-3 py-1.5 focus:outline-none focus:border-zinc-950 dark:focus:border-white cursor-pointer"
+            >
+              <option value="auto" className="bg-white dark:bg-zinc-950">
+                Profil Varsayılanı (
+                {selectedProfile?.usesDnsRedir ? "Açık" : "Kapalı"})
+              </option>
+              <option value="on" className="bg-white dark:bg-zinc-950">
+                Tüm Profillerde Zorla Açık
+              </option>
+              <option value="off" className="bg-white dark:bg-zinc-950">
+                Dahili DNS Kapalı
+              </option>
+            </select>
+          </div>
+
+          {/* DNS Preset Pills */}
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+            {dnsPresets.map((preset) => {
+              const active = settings.dnsPresetId === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  onClick={() =>
+                    onUpdateSettings({
+                      ...settings,
+                      dnsPresetId: preset.id,
+                    })
+                  }
+                  className={`rounded-xl p-2.5 text-left border transition-all cursor-pointer ${
+                    active
+                      ? "bg-zinc-950 text-white border-zinc-950 dark:bg-white dark:text-black dark:border-white"
+                      : "bg-zinc-50 dark:bg-black border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-400 dark:hover:border-zinc-600"
+                  }`}
+                >
+                  <div className="text-xs font-semibold truncate">
+                    {preset.name.split(" (")[0]}
+                  </div>
+                  <div
+                    className={`text-[10px] font-mono mt-0.5 truncate ${
+                      active
+                        ? "text-zinc-300 dark:text-zinc-600"
+                        : "text-zinc-500 dark:text-zinc-400"
+                    }`}
+                  >
+                    {preset.id === "custom"
+                      ? `${settings.customDns.ipv4}:${settings.customDns.ipv4Port}`
+                      : `${preset.ipv4}:${preset.ipv4Port}`}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {selectedDnsPreset && (
+            <div className="flex items-start gap-2 text-[11px] text-zinc-600 dark:text-zinc-400 bg-zinc-50 dark:bg-black border border-zinc-200/70 dark:border-zinc-800/70 rounded-xl px-3 py-2">
+              <Info className="w-3.5 h-3.5 text-zinc-800 dark:text-zinc-200 shrink-0 mt-0.5" />
+              <span>{selectedDnsPreset.note}</span>
+            </div>
+          )}
+
+          {/* Custom DNS Form */}
+          {settings.dnsPresetId === "custom" && (
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-1">
+              <div>
+                <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">
+                  IPv4 Adresi
+                </label>
+                <input
+                  type="text"
+                  value={settings.customDns.ipv4}
+                  onChange={(e) =>
+                    handleCustomDnsChange("ipv4", e.target.value)
+                  }
+                  placeholder="77.88.8.8"
+                  className="w-full bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">
+                  IPv4 Port
+                </label>
+                <input
+                  type="number"
+                  value={settings.customDns.ipv4Port}
+                  onChange={(e) =>
+                    handleCustomDnsChange("ipv4Port", e.target.value)
+                  }
+                  placeholder="1253"
+                  className="w-full bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">
+                  IPv6 Adresi (Opsiyonel)
+                </label>
+                <input
+                  type="text"
+                  value={settings.customDns.ipv6}
+                  onChange={(e) =>
+                    handleCustomDnsChange("ipv6", e.target.value)
+                  }
+                  placeholder="2a02:6b8::feed:0ff"
+                  className="w-full bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">
+                  IPv6 Port
+                </label>
+                <input
+                  type="number"
+                  value={settings.customDns.ipv6Port}
+                  onChange={(e) =>
+                    handleCustomDnsChange("ipv6Port", e.target.value)
+                  }
+                  placeholder="1253"
+                  className="w-full bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Persistent Live Command Preview across all sub-tabs */}
+      <div className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 p-4 space-y-2">
+        <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
+          <span className="font-medium">Canlı Komut Önizlemesi</span>
+          <button
+            onClick={handleCopy}
+            className="inline-flex items-center gap-1 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
+          >
+            {copied ? (
+              <>
+                <Check className="w-3.5 h-3.5" /> Kopyalandı
+              </>
+            ) : (
+              <>
+                <Copy className="w-3.5 h-3.5" /> Kopyala
+              </>
+            )}
+          </button>
+        </div>
+        <div className="rounded-xl bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 px-3.5 py-2.5 font-mono text-xs text-zinc-900 dark:text-zinc-200 break-all">
+          {commandPreview}
         </div>
       </div>
     </div>

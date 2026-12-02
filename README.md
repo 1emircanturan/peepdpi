@@ -39,7 +39,7 @@
 - **Otomatik Profil Testi:** 7 profili sırayla test ederek (Discord veya özel bir hedef URL üzerinden) ISS'nizde çalışan en hızlı profili otomatik bulur.
 - **Windows Adaptör DNS Değiştirici:** Alternatif 1, 2 ve 6 gibi dahili DNS içermeyen profiller için aktif Wi-Fi/Ethernet adaptörüne tek tıkla DNS tanımlar, DHCP'ye sıfırlar ve DNS önbelleğini temizler.
 - **Sistem Tanı & Canlı Log Konsolu:** Yönetici yetkisi, WinDivert dosya bütünlüğü, Kaspersky/antivirüs çakışması ve çoklu DPI süreci denetimi.
-- **Canlı GitHub Releases & SHA-256 Doğrulamalı Güncelleyici:** Güncelleme notları doğrudan bu deponun [Releases](https://github.com/1emircanturan/peepdpi/releases) bölümünden canlı çekilir; yeni sürümler `SHA256SUMS.txt` ile bütünlüğü doğrulanarak uygulama içinden kurulur.
+- **Canlı GitHub Releases & Silmeden Yerinde Güncelleyici:** Güncelleme notları doğrudan bu deponun [Releases](https://github.com/1emircanturan/peepdpi/releases) bölümünden canlı çekilir; yeni sürümler `SHA256SUMS.txt` ile bütünlüğü doğrulanır, uygulama kaldırılmadan sessizce üzerine kurulur ve otomatik olarak yeniden başlatılır.
 
 ---
 
