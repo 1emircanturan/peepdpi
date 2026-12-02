@@ -1415,7 +1415,7 @@ async fn check_for_updates(
                 &state,
                 "update",
                 format!("peepDPI {} Yayınlandı", result.latest_version),
-                "Uygulama içindeki Güncelleme Notları sekmesinden silmeden tek tıkla güncelleyebilirsiniz.",
+                "Uygulama içindeki Güncelleme Notları sekmesinden tek tıkla otomatik güncelleyebilirsiniz.",
             );
         }
     } else {
@@ -1454,7 +1454,7 @@ async fn download_and_install_update(
             "success",
             "Güncelleme",
             format!(
-                "SHA-256 doğrulaması başarılı ({}...). Uygulama silinmeden güncelleniyor ve otomatik yeniden başlatılacak.",
+                "SHA-256 doğrulaması başarılı ({}...). Otomatik güncelleme başlatılıyor ve uygulama yeniden başlatılacak.",
                 hash_opt
                     .as_deref()
                     .map(|h| &h[..12])
@@ -1467,7 +1467,7 @@ async fn download_and_install_update(
             "info",
             "Güncelleme",
             format!(
-                "İndirme tamamlandı, silmeden yerinde güncelleme başlatılıyor: {}",
+                "İndirme tamamlandı, otomatik güncelleme başlatılıyor: {}",
                 installer_path.display()
             ),
         );

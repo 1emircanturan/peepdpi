@@ -827,11 +827,11 @@ export function SettingsView({
               <RefreshCw className="w-4 h-4 text-zinc-900 dark:text-white shrink-0 mt-0.5" />
               <span>
                 <strong className="text-zinc-950 dark:text-white">
-                  Silmeden Yerinde Güncelleme:
+                  Otomatik Güncelleme:
                 </strong>{" "}
-                Yeni sürüm kurulduğunda peepDPI kaldırılmadan üzerine kurulur,
-                tüm profil ve ayarlarınız korunur ve uygulama hemen otomatik
-                olarak yeniden başlatılır.
+                Yeni sürüm kurulduğunda tüm profil ve ayarlarınız korunarak
+                sessizce güncellenir ve uygulama otomatik olarak yeniden
+                başlatılır.
               </span>
             </div>
           </section>

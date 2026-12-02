@@ -411,9 +411,9 @@ pub async fn download_installer(
             total: total.or(Some(downloaded)),
             percent: 100.0,
             status: if verified {
-                "SHA-256 doğrulandı — silmeden güncelleniyor ve yeniden başlatılıyor...".into()
+                "SHA-256 doğrulandı — otomatik güncelleniyor ve yeniden başlatılıyor...".into()
             } else {
-                "Silmeden güncelleniyor ve yeniden başlatılıyor...".into()
+                "Otomatik güncelleniyor ve yeniden başlatılıyor...".into()
             },
         },
     );
@@ -507,7 +507,7 @@ function Write-Log($msg) {{
   }} catch {{}}
 }}
 
-Write-Log "peepDPI yerinde guncelleme baslatildi (oldPid=$oldPid, isAdmin=$isAdmin)"
+Write-Log "peepDPI otomatik guncelleme baslatildi (oldPid=$oldPid, isAdmin=$isAdmin)"
 
 for ($i = 0; $i -lt 100; $i++) {{
   if (-not (Get-Process -Id $oldPid -ErrorAction SilentlyContinue)) {{ break }}
@@ -517,7 +517,7 @@ Start-Sleep -Milliseconds 500
 
 $exitCode = -1
 for ($attempt = 1; $attempt -le 2; $attempt++) {{
-  Write-Log "NSIS sessiz yerinde kurulum denemesi #$attempt (/S /UPDATE)"
+  Write-Log "NSIS sessiz otomatik guncelleme denemesi #$attempt (/S /UPDATE)"
   try {{
     if ($isAdmin) {{
       $p = Start-Process -FilePath $installer -ArgumentList '/S', '/UPDATE' -Wait -PassThru -WindowStyle Hidden -ErrorAction Stop
@@ -618,7 +618,7 @@ if ($exitCode -eq 0) {{
         .stderr(Stdio::null())
         .creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP)
         .spawn()
-        .map_err(|e| format!("Yerinde güncelleme yardımcısı başlatılamadı: {e}"))?;
+        .map_err(|e| format!("Otomatik güncelleme yardımcısı başlatılamadı: {e}"))?;
 
     Ok(())
 }

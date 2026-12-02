@@ -54,12 +54,12 @@ export const FALLBACK_RELEASES: GithubRelease[] = [
   },
   {
     tagName: "v1.0.2",
-    name: "peepDPI v1.0.2 — Sekmeli Arayüz, Logolu Kurulum & Silmeden Yerinde Güncelleme",
+    name: "peepDPI v1.0.2 — Sekmeli Arayüz, Logolu Kurulum & Otomatik Güncelleme",
     body: [
       "### Yenilikler",
       "- **Sekmeli Ayarlar & Profiller Arayüzü:** `Ayarlar` (Görünüm, Başlangıç & Watchdog, Genel & Test, Güncelleme & Hakkında) ve `Profiller, Özel Parametreler & DNS` (Hazır Profiller, Özel Parametreler, Blacklist, Dahili DNS) sayfaları kendi içinde düzenli alt sekmelere bölündü.",
       "- **Logolu Kurulum Sihirbazı (NSIS):** Kurulum ve kaldırma dosyası ikonu, yan banner (`sidebar.bmp`) ve üst başlık (`header.bmp`) monokrom peepDPI logosuyla güncellendi.",
-      "- **Silmeden Yerinde Güncelleme & Otomatik Yeniden Başlatma:** Uygulama içi güncellemeler artık eski sürümü kaldırmadan sessizce (`/S /UPDATE`) üzerine kurulur, ayarlarınızı ve profillerinizi korur ve kurulum biter bitmez peepDPI'yı otomatik olarak yeniden başlatır.",
+      "- **Otomatik Güncelleme & Yeniden Başlatma:** Uygulama içi güncellemeler artık ayarlarınızı ve profillerinizi koruyarak sessizce kurulur ve kurulum biter bitmez peepDPI'yı otomatik olarak yeniden başlatır.",
     ].join("\n"),
     publishedAt: "2026-12-02T17:15:00Z",
     htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.2`,

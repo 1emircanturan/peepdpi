@@ -63,7 +63,7 @@
 - **Windows Adaptör DNS & Şifreli DNS (DoH) Değiştirici:** Aktif Wi-Fi/Ethernet adaptörüne tek tıkla standart DNS veya Windows 11'de yerleşik **DNS-over-HTTPS (Cloudflare, Google, AdGuard, Quad9)** şifrelemesi uygular, DHCP'ye sıfırlar ve DNS önbelleğini temizler.
 - **Sistem Tanı, Defender Dışlama Yardımcısı & Tek Tıkla Acil Ağ Kurtarma:** Yönetici yetkisi, WinDivert dosya bütünlüğü, Kaspersky/antivirüs çakışması denetimi; kullanıcı onaylı Windows Defender klasör dışlama yardımcısı ve 5 adımlı Acil Ağ Kurtarma aracı.
 - **Telemetrisiz Uygulama İçi Hata Bildirimi:** Sıfır telemetri ilkesiyle çalışır; sistem hatasına göre başlık ve açıklamayı otomatik hazırlar, logları yalnızca kullanıcı izniyle maskelenmiş biçimde ekler.
-- **Temiz Sürüm Notları Görüntüleyicisi & Silmeden Yerinde Güncelleyici:** Güncelleme notları doğrudan bu deponun [Releases](https://github.com/1emircanturan/peepdpi/releases) bölümünden canlı çekilip düzenli ve katlanabilir kartlarla sunulur; yeni sürümler `SHA256SUMS.txt` ile bütünlüğü doğrulanır, uygulama kaldırılmadan sessizce üzerine kurulur ve otomatik olarak yeniden başlatılır.
+- **Temiz Sürüm Notları Görüntüleyicisi & Otomatik Güncelleyici:** Güncelleme notları doğrudan bu deponun [Releases](https://github.com/1emircanturan/peepdpi/releases) bölümünden canlı çekilip düzenli ve katlanabilir kartlarla sunulur; yeni sürümler `SHA256SUMS.txt` ile bütünlüğü doğrulanır, tüm ayar ve profilleriniz korunarak otomatik güncellenir ve yeniden başlatılır.
 
 ---
 
