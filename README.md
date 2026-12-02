@@ -42,7 +42,7 @@
 | :---: | :---: |
 | ![Profiller ve DNS](./docs/screenshots/profiles-dark.png) | ![Otomatik Profil Testi](./docs/screenshots/autotest-dark.png) |
 
-| Sekmeli Ayarlar | Hata Bildir (Sıfır Telemetri) |
+| Ayarlar | Hata Bildir (Sıfır Telemetri) |
 | :---: | :---: |
 | ![Ayarlar](./docs/screenshots/settings-dark.png) | ![Hata Bildir](./docs/screenshots/bug-report-dark.png) |
 
