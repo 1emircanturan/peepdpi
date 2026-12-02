@@ -1,0 +1,164 @@
+export type TabId =
+  | "dashboard"
+  | "profiles"
+  | "autotest"
+  | "adapter-dns"
+  | "diagnostics"
+  | "changelog"
+  | "settings";
+
+export type ThemeMode = "dark" | "light" | "system";
+
+export interface Profile {
+  id: string;
+  name: string;
+  shortLabel: string;
+  description: string;
+  baseArgs: string[];
+  usesDnsRedir: boolean;
+  hasTtl: boolean;
+  isAggressive: boolean;
+  recommended: boolean;
+  tags: string[];
+  note: string;
+}
+
+export interface DnsPreset {
+  id: string;
+  name: string;
+  ipv4: string;
+  ipv4Port: number;
+  ipv6: string;
+  ipv6Port: number;
+  note: string;
+}
+
+export interface CustomDnsConfig {
+  ipv4: string;
+  ipv4Port: number;
+  ipv6: string;
+  ipv6Port: number;
+}
+
+export interface AppSettings {
+  selectedProfileId: string;
+  dnsPresetId: string;
+  customDns: CustomDnsConfig;
+  forceDnsRedir: boolean | null;
+  runMode: "instant" | "service";
+  minimizeToTray: boolean;
+  testUrl: string;
+  theme: ThemeMode;
+  autoCheckUpdates: boolean;
+}
+
+export interface LogEntry {
+  id: number;
+  timestamp: string;
+  level: "info" | "success" | "warn" | "error" | "proc";
+  source: string;
+  message: string;
+}
+
+export interface ServiceStatus {
+  installed: boolean;
+  running: boolean;
+  stateText: string;
+  binaryPath: string | null;
+  windivertRunning: boolean;
+  windivert14Running: boolean;
+}
+
+export interface AppStatus {
+  isAdmin: boolean;
+  arch: string;
+  instantRunning: boolean;
+  instantPid: number | null;
+  activeProfileId: string | null;
+  activeCommand: string | null;
+  startedAt: number | null;
+  service: ServiceStatus;
+  binaryDir: string | null;
+  binariesOk: boolean;
+  testing: boolean;
+}
+
+export interface ProfileTestResult {
+  profileId: string;
+  profileName: string;
+  status: "pending" | "testing" | "success" | "failed" | "cancelled";
+  latencyMs: number | null;
+  httpStatus: number | null;
+  detail: string;
+}
+
+export interface ConnectionProbeResult {
+  url: string;
+  ok: boolean;
+  latencyMs: number | null;
+  httpStatus: number | null;
+  detail: string;
+}
+
+export interface NetworkAdapterInfo {
+  name: string;
+  interfaceDescription: string;
+  status: string;
+  dnsServers: string[];
+  isDhcpDns: boolean;
+}
+
+export interface DiagnosticCheck {
+  id: string;
+  title: string;
+  status: "ok" | "warn" | "error";
+  summary: string;
+  detail: string;
+  actionHint: string | null;
+}
+
+export interface DiagnosticsReport {
+  checkedAt: string;
+  checks: DiagnosticCheck[];
+  detectedAntivirus: string[];
+  kasperskyDetected: boolean;
+  windivertProcesses: string[];
+  binaryDir: string | null;
+}
+
+export interface ReleaseAsset {
+  name: string;
+  downloadUrl: string;
+  size: number;
+  downloadCount: number;
+}
+
+export interface GithubRelease {
+  tagName: string;
+  name: string;
+  body: string;
+  publishedAt: string;
+  htmlUrl: string;
+  prerelease: boolean;
+  assets: ReleaseAsset[];
+}
+
+export interface UpdateCheckResult {
+  currentVersion: string;
+  latestVersion: string;
+  updateAvailable: boolean;
+  releaseName: string;
+  releaseNotes: string;
+  publishedAt: string;
+  downloadUrl: string | null;
+  assetName: string | null;
+  assetSize: number | null;
+  htmlUrl: string;
+}
+
+export interface UpdateDownloadProgress {
+  downloaded: number;
+  total: number | null;
+  percent: number;
+  status: string;
+}

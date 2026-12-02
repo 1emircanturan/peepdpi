@@ -1,0 +1,75 @@
+<div align="center">
+  <img src="./src/assets/peeplogo.png" alt="peepDPI Logo" width="112" height="112" />
+  <h1>peepDPI</h1>
+  <p>
+    <strong>Türkiye için modern, minimalist siyah-beyaz Rust &amp; Tauri masaüstü DPI atlatma uygulaması.</strong>
+  </p>
+  <p>
+    <a href="https://github.com/1emircanturan/peepdpi/releases/latest">
+      <img src="https://img.shields.io/github/v/release/1emircanturan/peepdpi?style=flat-square&color=000000&label=S%C3%BCr%C3%BCm" alt="Latest Release" />
+    </a>
+    <img src="https://img.shields.io/badge/Platform-Windows%20x64-18181b?style=flat-square" alt="Windows x64" />
+    <img src="https://img.shields.io/badge/Stack-Rust%20%2B%20Tauri%20v2-18181b?style=flat-square" alt="Rust + Tauri v2" />
+    <a href="./LICENSE">
+      <img src="https://img.shields.io/badge/Lisans-All%20Rights%20Reserved%20(View--Only)-18181b?style=flat-square" alt="License" />
+    </a>
+  </p>
+</div>
+
+---
+
+## peepDPI Nedir?
+
+**peepDPI**, Türkiye'deki internet servis sağlayıcılarının (ISS) uyguladığı **DPI (Derin Paket İnceleme)** ve **DNS zorlamasını** atlatan GoodbyeDPI Türkiye (`0.2.3rc3-turkey`) motorunu siyah CMD pencereleriyle uğraşmadan tek tıkla yönetmenizi sağlayan yerel bir Windows masaüstü uygulamasıdır.
+
+> **Önemli:** peepDPI bir **VPN değildir**. İnternet hızınızı düşürmez ve oyunlarda gecikmeye (ping artışına) yol açmaz.
+
+---
+
+## Özellikler
+
+- **Minimalist Siyah & Beyaz Tasarım + Açık / Koyu / Sistem Teması:** Göz yormayan monokrom arayüz, tek tıkla tema değişimi ve kalıcı tercih kaydı.
+- **7 Hazır Türkiye & Superonline Profili:** Standart Türkiye + Alternatif 1–6 profillerinin tamamı.
+- **Dahili DNS Yönlendirme Seçici:** Yandex DNS (Port 1253 — varsayılan), Cloudflare, Google, AdGuard veya Özel IPv4/IPv6 + Port.
+- **İki Çalışma Modu:**
+  - **Anlık Mod + Sistem Tepsisi:** Gizli süreçle çalışır; pencereyi kapatsanız bile sistem tepsisinden tek tıkla yönetilir.
+  - **Windows Servisi Modu:** Çekirdek dosyaları kalıcı `%ProgramData%\peepDPI` dizinine yerleştirerek otomatik başlayan servis kurar; klasör taşınsa dahi servis bozulmaz. Tek tıkla `GoodbyeDPI`, `WinDivert` ve `WinDivert14` servislerini tamamen temizler.
+- **Otomatik Profil Testi:** 7 profili sırayla test ederek (Discord veya özel bir hedef URL üzerinden) ISS'nizde çalışan en hızlı profili otomatik bulur.
+- **Windows Adaptör DNS Değiştirici:** Alternatif 1, 2 ve 6 gibi dahili DNS içermeyen profiller için aktif Wi-Fi/Ethernet adaptörüne tek tıkla DNS tanımlar, DHCP'ye sıfırlar ve DNS önbelleğini temizler.
+- **Sistem Tanı & Canlı Log Konsolu:** Yönetici yetkisi, WinDivert dosya bütünlüğü, Kaspersky/antivirüs çakışması ve çoklu DPI süreci denetimi.
+- **Canlı GitHub Releases & Uygulama İçi Güncelleme:** Güncelleme notları doğrudan bu deponun [Releases](https://github.com/1emircanturan/peepdpi/releases) bölümünden canlı çekilir; yeni sürümler uygulama içinden ilerleme çubuğuyla indirilip kurulabilir.
+
+---
+
+## İndirme ve Kurulum
+
+Resmi kurulum dosyalarını **yalnızca** GitHub Releases sayfasından indirin:
+
+👉 **[En Son Sürümü İndir (Releases)](https://github.com/1emircanturan/peepdpi/releases/latest)**
+
+- **Kurulum Paketi (Önerilen):** `peepDPI_x.x.x_x64-setup.exe` — Türkçe kurulum sihirbazıyla `Program Files` altına kurar.
+- **Taşınabilir Sürüm (Portable):** `peepDPI_x.x.x_x64_portable.zip` — Kurulum yapmadan klasöre çıkarıp `peepdpi.exe` dosyasını çalıştırabilirsiniz.
+- **Bütünlük Doğrulama:** Her sürümle birlikte `SHA256SUMS.txt` yayımlanır.
+
+> **Yönetici Yetkisi (UAC):** WinDivert çekirdek sürücüsü ve Windows servis yönetimi nedeniyle uygulama Yönetici yetkisi gerektirir.
+
+---
+
+## Sık Karşılaşılan Durumlar
+
+- **Antivirüs / Windows Defender Yanlış Alarmı (False Positive):** `WinDivert.dll` ve `WinDivert64.sys` çekirdek seviyesinde ağ paketleriyle çalıştığı için bazı antivirüsler uyarı verebilir. Dosyalar açık kaynaklıdır ve bu depoda incelemeye açıktır. Gerekirse kurulum klasörünü dışlamalara ekleyebilirsiniz.
+- **Kaspersky Uyumsuzluğu:** Kaspersky antivirüs yazılımı (devre dışı bırakılsa bile) WinDivert trafiğini engelleyebilir. peepDPI içindeki **Tanı & Loglar** sekmesi bu durumu otomatik tespit edip uyarır.
+- **Bazı Sitelerde Yavaşlama:** TTL kullanan profillerde yavaşlama yaşarsanız TTL içermeyen **Alternatif 2** veya **Alternatif 4** profillerini seçebilir ya da **Otomatik Test** sekmesini çalıştırabilirsiniz.
+
+---
+
+## Lisans ve Telif Hakkı — LÜTFEN OKUYUN
+
+**Copyright © 2026 Emir Can (`1emircanturan`). Tüm Hakları Saklıdır (All Rights Reserved).**
+
+Bu depo **Kaynak Erişilebilir (Source-Available / View-Only)** olarak yayımlanmaktadır:
+
+- ✅ **İzin Verilenler:** Kaynak kodları güvenlik ve şeffaflık denetimi için okuyabilir; resmi [Releases](https://github.com/1emircanturan/peepdpi/releases) sayfasındaki derlenmiş sürümleri **yalnızca kişisel ve ticari olmayan** amaçla kullanabilirsiniz.
+- ❌ **Kesinlikle Yasak Olanlar:** Telif hakkı sahibinin önceden alınmış açık **yazılı izni olmadan** bu projenin kaynak kodunun, arayüzünün, logosunun veya kurulum dosyalarının **kopyalanması, dağıtılması, yeniden yüklenmesi, değiştirilip yayımlanması (türev ürün / rebrand) veya herhangi bir ticari faaliyette kullanılması KESİNLİKLE YASAKTIR.**
+
+Ayrıntılı Türkçe ve İngilizce lisans metni için **[LICENSE](./LICENSE)** dosyasına, paketle birlikte gelen açık kaynaklı üçüncü parti bileşenler (`GoodbyeDPI` — Apache-2.0, `WinDivert` — LGPL-3.0) için **[THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md)** dosyasına bakınız.

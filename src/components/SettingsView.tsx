@@ -1,0 +1,443 @@
+import { useState } from "react";
+import {
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
+  History,
+  Loader2,
+  Monitor,
+  Moon,
+  Server,
+  ShieldCheck,
+  Sun,
+  Zap,
+} from "lucide-react";
+import peepLogo from "../assets/peeplogo.png";
+import { APP_VERSION, GITHUB_REPO_URL } from "../changelog";
+import type {
+  AppSettings,
+  AppStatus,
+  TabId,
+  ThemeMode,
+  UpdateCheckResult,
+  UpdateDownloadProgress,
+} from "../types";
+
+interface SettingsViewProps {
+  settings: AppSettings;
+  status: AppStatus | null;
+  updateCheck: UpdateCheckResult | null;
+  checkingUpdate: boolean;
+  downloadingUpdate: boolean;
+  downloadProgress: UpdateDownloadProgress | null;
+  onUpdateSettings: (next: AppSettings) => void;
+  onCheckUpdates: () => void;
+  onInstallUpdate: (downloadUrl: string, assetName: string) => void;
+  onOpenExternal: (url: string) => void;
+  onRelaunchAdmin: () => void;
+  onNavigate: (tab: TabId) => void;
+}
+
+const THEME_OPTIONS: Array<{
+  id: ThemeMode;
+  title: string;
+  desc: string;
+  icon: typeof Sun;
+}> = [
+  {
+    id: "dark",
+    title: "Koyu Mod",
+    desc: "Derin siyah yüzeyler ve yüksek kontrastlı beyaz vurgu.",
+    icon: Moon,
+  },
+  {
+    id: "light",
+    title: "Açık Mod",
+    desc: "Saf beyaz yüzeyler ve keskin siyah tipografi.",
+    icon: Sun,
+  },
+  {
+    id: "system",
+    title: "Sistem Teması",
+    desc: "Windows açık/koyu tema ayarına otomatik uyum sağlar.",
+    icon: Monitor,
+  },
+];
+
+export function SettingsView({
+  settings,
+  status,
+  updateCheck,
+  checkingUpdate,
+  downloadingUpdate,
+  downloadProgress,
+  onUpdateSettings,
+  onCheckUpdates,
+  onInstallUpdate,
+  onOpenExternal,
+  onRelaunchAdmin,
+  onNavigate,
+}: SettingsViewProps) {
+  const [testUrlDraft, setTestUrlDraft] = useState(
+    settings.testUrl || "https://discord.com"
+  );
+  const [savedUrl, setSavedUrl] = useState(false);
+  const [copiedPath, setCopiedPath] = useState(false);
+
+  const handleSaveTestUrl = () => {
+    const cleaned = testUrlDraft.trim() || "https://discord.com";
+    onUpdateSettings({ ...settings, testUrl: cleaned });
+    setSavedUrl(true);
+    setTimeout(() => setSavedUrl(false), 1600);
+  };
+
+  const handleCopyBinaryDir = async () => {
+    if (!status?.binaryDir) return;
+    await navigator.clipboard.writeText(status.binaryDir);
+    setCopiedPath(true);
+    setTimeout(() => setCopiedPath(false), 1800);
+  };
+
+  return (
+    <div className="space-y-6 max-w-4xl mx-auto">
+      {/* Header */}
+      <div>
+        <h2 className="text-lg font-semibold text-zinc-950 dark:text-white tracking-tight">
+          Ayarlar
+        </h2>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+          Görünüm, tema, güncellemeler, sistem tepsisi ve varsayılan peepDPI
+          davranışlarını özelleştirin.
+        </p>
+      </div>
+
+      {/* Theme Selector */}
+      <section className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 p-5 space-y-4">
+        <div>
+          <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
+            Görünüm ve Tema
+          </h3>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+            Monokrom siyah-beyaz arayüz için tercih ettiğiniz görünümü seçin.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {THEME_OPTIONS.map((opt) => {
+            const Icon = opt.icon;
+            const active = settings.theme === opt.id;
+            return (
+              <button
+                key={opt.id}
+                onClick={() =>
+                  onUpdateSettings({ ...settings, theme: opt.id })
+                }
+                className={`text-left rounded-2xl p-4 border transition-all cursor-pointer ${
+                  active
+                    ? "bg-zinc-950 text-white border-zinc-950 dark:bg-white dark:text-black dark:border-white shadow-sm"
+                    : "bg-zinc-50 dark:bg-black border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600"
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <div
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center ${
+                      active
+                        ? "bg-white/15 text-white dark:bg-black/10 dark:text-black"
+                        : "bg-zinc-200/80 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200"
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                  </div>
+                  <div
+                    className={`w-4 h-4 rounded-full border flex items-center justify-center ${
+                      active
+                        ? "bg-white border-white text-black dark:bg-black dark:border-black dark:text-white"
+                        : "border-zinc-300 dark:border-zinc-700"
+                    }`}
+                  >
+                    {active && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                  </div>
+                </div>
+                <div className="text-xs font-semibold mt-3">{opt.title}</div>
+                <p
+                  className={`text-[11px] mt-1 leading-relaxed ${
+                    active
+                      ? "text-zinc-300 dark:text-zinc-600"
+                      : "text-zinc-500 dark:text-zinc-400"
+                  }`}
+                >
+                  {opt.desc}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Behavior & Updates Settings */}
+      <section className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800">
+        {/* Auto Check Updates */}
+        <div className="p-5 flex items-center justify-between gap-4">
+          <div>
+            <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
+              Açılışta Otomatik Güncelleme Kontrolü
+            </h3>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              peepDPI açıldığında GitHub Releases üzerinden yeni sürüm olup
+              olmadığını arka planda denetler.
+            </p>
+          </div>
+          <label className="relative inline-flex items-center cursor-pointer shrink-0">
+            <input
+              type="checkbox"
+              checked={settings.autoCheckUpdates}
+              onChange={(e) =>
+                onUpdateSettings({
+                  ...settings,
+                  autoCheckUpdates: e.target.checked,
+                })
+              }
+              className="sr-only peer"
+            />
+            <div className="w-11 h-6 rounded-full bg-zinc-200 dark:bg-zinc-800 peer-checked:bg-zinc-950 dark:peer-checked:bg-white transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-5 after:h-5 after:rounded-full after:bg-white dark:after:bg-black peer-checked:after:bg-white dark:peer-checked:after:bg-black after:shadow-sm after:transition-transform peer-checked:after:translate-x-5" />
+          </label>
+        </div>
+
+        {/* Minimize to Tray */}
+        <div className="p-5 flex items-center justify-between gap-4">
+          <div>
+            <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
+              Kapatınca Sistem Tepsisine Küçült
+            </h3>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              Pencere kapatıldığında peepDPI kapanmaz, sağ altta sistem
+              tepsisinde çalışmaya devam eder.
+            </p>
+          </div>
+          <label className="relative inline-flex items-center cursor-pointer shrink-0">
+            <input
+              type="checkbox"
+              checked={settings.minimizeToTray}
+              onChange={(e) =>
+                onUpdateSettings({
+                  ...settings,
+                  minimizeToTray: e.target.checked,
+                })
+              }
+              className="sr-only peer"
+            />
+            <div className="w-11 h-6 rounded-full bg-zinc-200 dark:bg-zinc-800 peer-checked:bg-zinc-950 dark:peer-checked:bg-white transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-5 after:h-5 after:rounded-full after:bg-white dark:after:bg-black peer-checked:after:bg-white dark:peer-checked:after:bg-black after:shadow-sm after:transition-transform peer-checked:after:translate-x-5" />
+          </label>
+        </div>
+
+        {/* Default Run Mode */}
+        <div className="p-5 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
+              Varsayılan Çalışma Modu
+            </h3>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              Kontrol Paneli açıldığında seçili olacak çalışma yöntemi.
+            </p>
+          </div>
+          <div className="inline-flex p-1 rounded-xl bg-zinc-100 dark:bg-black border border-zinc-200 dark:border-zinc-800">
+            <button
+              onClick={() =>
+                onUpdateSettings({ ...settings, runMode: "instant" })
+              }
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+                settings.runMode === "instant"
+                  ? "bg-zinc-950 text-white dark:bg-white dark:text-black"
+                  : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white"
+              }`}
+            >
+              <Zap className="w-3.5 h-3.5" />
+              Anlık Mod
+            </button>
+            <button
+              onClick={() =>
+                onUpdateSettings({ ...settings, runMode: "service" })
+              }
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+                settings.runMode === "service"
+                  ? "bg-zinc-950 text-white dark:bg-white dark:text-black"
+                  : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white"
+              }`}
+            >
+              <Server className="w-3.5 h-3.5" />
+              Windows Servisi
+            </button>
+          </div>
+        </div>
+
+        {/* Default Test Target */}
+        <div className="p-5 space-y-2.5">
+          <div>
+            <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
+              Varsayılan Bağlantı Test Hedefi
+            </h3>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              Hızlı erişim kontrolü ve Otomatik Profil Testi için başlangıç URL
+              adresi.
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={testUrlDraft}
+              onChange={(e) => setTestUrlDraft(e.target.value)}
+              placeholder="https://discord.com"
+              className="flex-1 bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-white"
+            />
+            <button
+              onClick={handleSaveTestUrl}
+              className="px-4 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold transition-colors cursor-pointer shrink-0"
+            >
+              {savedUrl ? "Kaydedildi" : "Kaydet"}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* About, Updates & System Info */}
+      <section className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-2xl overflow-hidden border border-zinc-200 dark:border-zinc-700 bg-black shrink-0">
+              <img
+                src={peepLogo}
+                alt="peepDPI"
+                className="w-full h-full object-cover"
+                draggable={false}
+              />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-base font-bold text-zinc-950 dark:text-white">
+                  peepDPI
+                </h3>
+                <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300">
+                  v{APP_VERSION}
+                </span>
+              </div>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                © 2026 Emir Can (1emircanturan) · Tüm Hakları Saklıdır · Motor:
+                GoodbyeDPI 0.2.3rc3-turkey
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={onCheckUpdates}
+              disabled={checkingUpdate || downloadingUpdate}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {checkingUpdate ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Download className="w-3.5 h-3.5" />
+              )}
+              Güncelleme Denetle
+            </button>
+            <button
+              onClick={() => onNavigate("changelog")}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white text-xs font-medium transition-colors cursor-pointer"
+            >
+              <History className="w-3.5 h-3.5" />
+              Sürüm Notları
+            </button>
+            <button
+              onClick={() => onOpenExternal(GITHUB_REPO_URL)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white text-xs font-medium transition-colors cursor-pointer"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              GitHub
+            </button>
+            {status && !status.isAdmin && (
+              <button
+                onClick={onRelaunchAdmin}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold transition-colors cursor-pointer"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                Yönetici Başlat
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Inline Update Callout */}
+        {updateCheck?.updateAvailable && (
+          <div className="rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-black p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-semibold">
+                Yeni sürüm indirilebilir: {updateCheck.latestVersion}
+              </div>
+              {updateCheck.downloadUrl && updateCheck.assetName ? (
+                <button
+                  onClick={() =>
+                    onInstallUpdate(
+                      updateCheck.downloadUrl!,
+                      updateCheck.assetName!
+                    )
+                  }
+                  disabled={downloadingUpdate}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-zinc-200 text-black dark:bg-black dark:hover:bg-zinc-800 dark:text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  {downloadingUpdate ? "İndiriliyor..." : "Şimdi İndir ve Kur"}
+                </button>
+              ) : (
+                <button
+                  onClick={() => onOpenExternal(updateCheck.htmlUrl)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-zinc-200 text-black dark:bg-black dark:hover:bg-zinc-800 dark:text-white text-xs font-semibold cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  GitHub&apos;da Aç
+                </button>
+              )}
+            </div>
+            {downloadingUpdate && downloadProgress && (
+              <div className="h-1.5 rounded-full bg-white/20 dark:bg-black/20 overflow-hidden">
+                <div
+                  className="h-full bg-white dark:bg-black transition-all duration-150"
+                  style={{
+                    width: `${Math.min(100, Math.max(4, downloadProgress.percent))}%`,
+                  }}
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        {status?.binaryDir && (
+          <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="min-w-0">
+              <span className="text-zinc-500 dark:text-zinc-400">
+                Çekirdek Klasörü:{" "}
+              </span>
+              <span className="font-mono text-zinc-800 dark:text-zinc-200 break-all">
+                {status.binaryDir}
+              </span>
+            </div>
+            <button
+              onClick={handleCopyBinaryDir}
+              className="inline-flex items-center gap-1 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer shrink-0"
+            >
+              {copiedPath ? (
+                <>
+                  <Check className="w-3.5 h-3.5" /> Kopyalandı
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" /> Yolu Kopyala
+                </>
+              )}
+            </button>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

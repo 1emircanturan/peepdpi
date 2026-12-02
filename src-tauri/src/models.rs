@@ -1,0 +1,225 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Profile {
+    pub id: String,
+    pub name: String,
+    pub short_label: String,
+    pub description: String,
+    pub base_args: Vec<String>,
+    pub uses_dns_redir: bool,
+    pub has_ttl: bool,
+    pub is_aggressive: bool,
+    pub recommended: bool,
+    pub tags: Vec<String>,
+    pub note: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DnsPreset {
+    pub id: String,
+    pub name: String,
+    pub ipv4: String,
+    pub ipv4_port: u16,
+    pub ipv6: String,
+    pub ipv6_port: u16,
+    pub note: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomDnsConfig {
+    pub ipv4: String,
+    pub ipv4_port: u16,
+    pub ipv6: String,
+    pub ipv6_port: u16,
+}
+
+impl Default for CustomDnsConfig {
+    fn default() -> Self {
+        Self {
+            ipv4: "77.88.8.8".to_string(),
+            ipv4_port: 1253,
+            ipv6: "2a02:6b8::feed:0ff".to_string(),
+            ipv6_port: 1253,
+        }
+    }
+}
+
+fn default_theme() -> String {
+    "dark".to_string()
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppSettings {
+    pub selected_profile_id: String,
+    pub dns_preset_id: String,
+    pub custom_dns: CustomDnsConfig,
+    pub force_dns_redir: Option<bool>,
+    pub run_mode: String, // "instant" | "service"
+    pub minimize_to_tray: bool,
+    pub test_url: String,
+    #[serde(default = "default_theme")]
+    pub theme: String, // "dark" | "light" | "system"
+    #[serde(default = "default_true")]
+    pub auto_check_updates: bool,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            selected_profile_id: "turkey_default".to_string(),
+            dns_preset_id: "yandex".to_string(),
+            custom_dns: CustomDnsConfig::default(),
+            force_dns_redir: None,
+            run_mode: "instant".to_string(),
+            minimize_to_tray: true,
+            test_url: "https://discord.com".to_string(),
+            theme: "dark".to_string(),
+            auto_check_updates: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LogEntry {
+    pub id: u64,
+    pub timestamp: String,
+    pub level: String, // "info" | "success" | "warn" | "error" | "proc"
+    pub source: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceStatus {
+    pub installed: bool,
+    pub running: bool,
+    pub state_text: String,
+    pub binary_path: Option<String>,
+    pub windivert_running: bool,
+    pub windivert14_running: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppStatus {
+    pub is_admin: bool,
+    pub arch: String,
+    pub instant_running: bool,
+    pub instant_pid: Option<u32>,
+    pub active_profile_id: Option<String>,
+    pub active_command: Option<String>,
+    pub started_at: Option<i64>,
+    pub service: ServiceStatus,
+    pub binary_dir: Option<String>,
+    pub binaries_ok: bool,
+    pub testing: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileTestResult {
+    pub profile_id: String,
+    pub profile_name: String,
+    pub status: String, // "pending" | "testing" | "success" | "failed" | "cancelled"
+    pub latency_ms: Option<u64>,
+    pub http_status: Option<u16>,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectionProbeResult {
+    pub url: String,
+    pub ok: bool,
+    pub latency_ms: Option<u64>,
+    pub http_status: Option<u16>,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NetworkAdapterInfo {
+    pub name: String,
+    pub interface_description: String,
+    pub status: String,
+    pub dns_servers: Vec<String>,
+    pub is_dhcp_dns: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagnosticCheck {
+    pub id: String,
+    pub title: String,
+    pub status: String, // "ok" | "warn" | "error"
+    pub summary: String,
+    pub detail: String,
+    pub action_hint: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagnosticsReport {
+    pub checked_at: String,
+    pub checks: Vec<DiagnosticCheck>,
+    pub detected_antivirus: Vec<String>,
+    pub kaspersky_detected: bool,
+    pub windivert_processes: Vec<String>,
+    pub binary_dir: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReleaseAsset {
+    pub name: String,
+    pub download_url: String,
+    pub size: u64,
+    pub download_count: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GithubRelease {
+    pub tag_name: String,
+    pub name: String,
+    pub body: String,
+    pub published_at: String,
+    pub html_url: String,
+    pub prerelease: bool,
+    pub assets: Vec<ReleaseAsset>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateCheckResult {
+    pub current_version: String,
+    pub latest_version: String,
+    pub update_available: bool,
+    pub release_name: String,
+    pub release_notes: String,
+    pub published_at: String,
+    pub download_url: Option<String>,
+    pub asset_name: Option<String>,
+    pub asset_size: Option<u64>,
+    pub html_url: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateDownloadProgress {
+    pub downloaded: u64,
+    pub total: Option<u64>,
+    pub percent: f64,
+    pub status: String,
+}
+
