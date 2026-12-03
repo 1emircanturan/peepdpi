@@ -9,6 +9,7 @@ export type TabId =
   | "settings";
 
 export type ThemeMode = "dark" | "light" | "system";
+export type LanguageMode = "system" | "tr" | "en";
 
 export interface Profile {
   id: string;
@@ -60,6 +61,7 @@ export interface AppSettings {
   minimizeToTray: boolean;
   testUrl: string;
   theme: ThemeMode;
+  language?: LanguageMode;
   autoCheckUpdates: boolean;
   blacklistEnabled: boolean;
   blacklistDomains: string[];
@@ -111,6 +113,8 @@ export interface AppStatus {
   hotkeyRegistered: boolean;
   hotkeyShortcut: string;
   hotkeyError: string | null;
+  isStoreBuild?: boolean;
+  edition?: "turkey" | "global";
 }
 
 export interface ProfileTestResult {
@@ -277,4 +281,31 @@ export interface RecoveryStepResult {
 export interface EmergencyRecoveryReport {
   allOk: boolean;
   steps: RecoveryStepResult[];
+}
+
+export interface DnsBenchmarkEntry {
+  id: string;
+  name: string;
+  ip: string;
+  port: number;
+  secondaryIp: string;
+  latencyMs: number | null;
+  reachable: boolean;
+  builtinPresetId: string | null;
+  dohProviderId: string | null;
+  note: string;
+}
+
+export interface IspDetectionResult {
+  isp: string;
+  org: string;
+  asn: string;
+  countryCode: string;
+  country: string;
+  matchedKey: string;
+  recommendedProfileId: string;
+  recommendedProfileName: string;
+  backupProfileId: string | null;
+  reasonTr: string;
+  reasonEn: string;
 }

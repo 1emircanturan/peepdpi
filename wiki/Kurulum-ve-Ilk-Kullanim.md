@@ -2,7 +2,7 @@
 
 ## 1. İndirme Seçenekleri
 
-Resmi kurulum dosyalarını **yalnızca** [GitHub Releases](https://github.com/1emircanturan/peepdpi/releases/latest) sayfasından indirin:
+Resmi kurulum dosyalarını **yalnızca** [GitHub Releases](https://github.com/peepDPI/peepDPI-Turkey/releases/latest) sayfasından indirin:
 
 - **`peepDPI_x.x.x_x64-setup.exe` (Önerilen):** Türkçe kurulum sihirbazı ile `Program Files\peepDPI` altına kurar, Başlat Menüsü ve masaüstü kısayollarını oluşturur ve uygulama içi otomatik güncellemeyi destekler.
 - **`peepDPI_x.x.x_x64_portable.zip`:** Kurulum gerektirmeden klasöre çıkarıp `peepdpi.exe` dosyasını çalıştırmanızı sağlar.

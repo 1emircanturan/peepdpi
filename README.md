@@ -5,8 +5,11 @@
     <strong>Türkiye için modern, minimalist siyah-beyaz Rust &amp; Tauri masaüstü DPI atlatma uygulaması.</strong>
   </p>
   <p>
-    <a href="https://github.com/1emircanturan/peepdpi/releases/latest">
-      <img src="https://img.shields.io/github/v/release/1emircanturan/peepdpi?style=flat-square&color=000000&label=S%C3%BCr%C3%BCm" alt="Latest Release" />
+    🌍 <em>Looking for the international English edition? Check out <a href="https://github.com/peepDPI/peepDPI-Global"><strong>peepDPI-Global</strong></a>!</em>
+  </p>
+  <p>
+    <a href="https://github.com/peepDPI/peepDPI-Turkey/releases/latest">
+      <img src="https://img.shields.io/github/v/release/peepDPI/peepDPI-Turkey?style=flat-square&color=000000&label=S%C3%BCr%C3%BCm" alt="Latest Release" />
     </a>
     <img src="https://img.shields.io/badge/Platform-Windows%20x64-18181b?style=flat-square" alt="Windows x64" />
     <img src="https://img.shields.io/badge/Stack-Rust%20%2B%20Tauri%20v2-18181b?style=flat-square" alt="Rust + Tauri v2" />
@@ -58,7 +61,9 @@
 
 ## Özellikler
 
-- **Minimalist Siyah & Beyaz Tasarım, Özel Başlık Çubuğu & Pencere Konumu Hatırlama:** Açık Mod, Koyu Mod ve Windows Sistem Temasıyla birebir uyumlu çerçevesiz pencere çubuğu; son pencere boyutunu, ekran konumunu ve tam ekran durumunu hatırlar (çıkarılan ikinci ekranlarda güvenle ana ekrana ortalar).
+- **Minimalist Siyah & Beyaz Tasarım, Özel Başlık Çubuğu, Tam TR/EN Dil Desteği & Pencere Konumu Hatırlama:** Açık Mod, Koyu Mod ve Windows Sistem Temasıyla birebir uyumlu çerçevesiz pencere çubuğu; Türkçe / İngilizce (`TR / EN / Sistem`) anında dil geçişi ve çoklu monitör güvenli pencere boyutu/konumu hatırlama.
+- **İsteğe Bağlı İSS Algılama & Akıllı Profil Önerisi:** Sıfır telemetri ilkesiyle yalnızca siz tıkladığınızda internet servis sağlayıcınızı (Türk Telekom, Turkcell Superonline, TurkNet, Vodafone, Kablonet vb.) algılar ve hattınız için en uyumlu başlangıç profilini tek tıkla seçmenizi sağlar.
+- **DNS Hız Testi (DNS Benchmark):** Cloudflare (`1.1.1.1`), Yandex (`77.88.8.8:1253` & `:53`), Google (`8.8.8.8`), AdGuard (`94.140.14.14`) ve Quad9 (`9.9.9.9`) gecikmelerini paralel ölçüp en hızlı DNS sunucusunu tek tıkla Windows 11 DoH, Adaptör DNS veya Dahili DNS olarak uygular.
 - **3 Adımlı İlk Kurulum Sihirbazı:** İlk açılışta (ve istenirse Ayarlar'dan tekrar açılabilen) ortam kontrolü, çoklu hedef otomatik profil testi ve isteğe bağlı başlangıç/DoH ayarlarıyla 1 dakikada bağlantı rehberi.
 - **7 Hazır Türkiye & Superonline Profili + Özel Profil Oluşturucu:** Standart Türkiye + Alternatif 1–6 profillerinin yanı sıra kendi parametrelerinizle özel profiller oluşturup yönetebilirsiniz.
 - **Domain Listesi / Blacklist (`--blacklist`):** Yalnızca seçili alan adlarına DPI atlatma uygular; hazır **Discord, Roblox, Pastebin & Medya** paketleri + özel domain ekleme desteği.
@@ -72,13 +77,13 @@
 - **Windows Adaptör DNS & Şifreli DNS (DoH) Değiştirici:** Aktif Wi-Fi/Ethernet adaptörüne tek tıkla standart DNS veya Windows 11'de yerleşik **DNS-over-HTTPS (Cloudflare, Google, AdGuard, Quad9)** şifrelemesi uygular, DHCP'ye sıfırlar ve DNS önbelleğini temizler.
 - **Sistem Tanı, Defender Dışlama Yardımcısı & Tek Tıkla Acil Ağ Kurtarma:** Yönetici yetkisi, WinDivert dosya bütünlüğü, Kaspersky/antivirüs çakışması denetimi; kullanıcı onaylı Windows Defender klasör dışlama yardımcısı ve 5 adımlı Acil Ağ Kurtarma aracı.
 - **Telemetrisiz Uygulama İçi Hata Bildirimi:** Sıfır telemetri ilkesiyle çalışır; sistem hatasına göre başlık ve açıklamayı otomatik hazırlar, logları yalnızca kullanıcı izniyle maskelenmiş biçimde ekler.
-- **Temiz Sürüm Notları Görüntüleyicisi & Otomatik Güncelleyici:** Güncelleme notları doğrudan bu deponun [Releases](https://github.com/1emircanturan/peepdpi/releases) bölümünden canlı çekilip düzenli ve katlanabilir kartlarla sunulur; yeni sürümler `SHA256SUMS.txt` ile bütünlüğü doğrulanır, tüm ayar ve profilleriniz korunarak otomatik güncellenir ve yeniden başlatılır.
+- **Temiz Sürüm Notları Görüntüleyicisi & Otomatik Güncelleyici:** Güncelleme notları doğrudan bu deponun [Releases](https://github.com/peepDPI/peepDPI-Turkey/releases) bölümünden canlı çekilip düzenli ve katlanabilir kartlarla sunulur; yeni sürümler `SHA256SUMS.txt` ile bütünlüğü doğrulanır, tüm ayar ve profilleriniz korunarak otomatik güncellenir ve yeniden başlatılır.
 
 ---
 
 ## Dokümantasyon, Güvenlik ve Hata Bildirimi
 
-- **Wiki Rehberi:** Kurulum, ISS profilleri, Blacklist/DNS ve sorun giderme için **[peepDPI Wiki](https://github.com/1emircanturan/peepdpi/wiki)** sayfasına (veya depo içindeki [wiki/](./wiki/Home.md) klasörüne) bakınız.
+- **Wiki Rehberi:** Kurulum, ISS profilleri, Blacklist/DNS ve sorun giderme için **[peepDPI Wiki](https://github.com/peepDPI/peepDPI-Turkey/wiki)** sayfasına (veya depo içindeki [wiki/](./wiki/Home.md) klasörüne) bakınız.
 - **Güvenlik Politikası:** Güvenlik açıklarını herkese açık Issue yerine özel bildirim kanalından iletmek için **[SECURITY.md](./SECURITY.md)** dosyasını inceleyiniz.
 - **Hata Bildirimi:** Bu depoda yalnızca **peepDPI uygulaması içindeki "Hata Bildir"** menüsünden oluşturulan hata raporları kabul edilir; dışarıdan manuel açılan kayıtlar otomatik olarak kapatılır.
 
@@ -88,10 +93,11 @@
 
 Resmi kurulum dosyalarını **yalnızca** GitHub Releases sayfasından indirin:
 
-👉 **[En Son Sürümü İndir (Releases)](https://github.com/1emircanturan/peepdpi/releases/latest)**
+👉 **[En Son Sürümü İndir (Releases)](https://github.com/peepDPI/peepDPI-Turkey/releases/latest)**
 
 - **Kurulum Paketi (Önerilen):** `peepDPI_x.x.x_x64-setup.exe` — Türkçe kurulum sihirbazıyla `Program Files` altına kurar.
 - **Taşınabilir Sürüm (Portable):** `peepDPI_x.x.x_x64_portable.zip` — Kurulum yapmadan klasöre çıkarıp `peepdpi.exe` dosyasını çalıştırabilirsiniz.
+- **Microsoft Store & WinGet Altyapısı:** `--features store` MSIX derleme paketi ([microsoft-store/](./microsoft-store/PARTNER-CENTER-REHBERI.md)) ve WinGet manifestleri ([winget/](./winget/)) depoya dahildir.
 - **Bütünlük Doğrulama:** Her sürümle birlikte `SHA256SUMS.txt` yayımlanır.
 
 > **Yönetici Yetkisi (UAC):** WinDivert çekirdek sürücüsü ve Windows servis yönetimi nedeniyle uygulama Yönetici yetkisi gerektirir.
@@ -112,7 +118,7 @@ Resmi kurulum dosyalarını **yalnızca** GitHub Releases sayfasından indirin:
 
 Bu depo **Kaynak Erişilebilir (Source-Available / View-Only)** olarak yayımlanmaktadır:
 
-- ✅ **İzin Verilenler:** Kaynak kodları güvenlik ve şeffaflık denetimi için okuyabilir; resmi [Releases](https://github.com/1emircanturan/peepdpi/releases) sayfasındaki derlenmiş sürümleri **yalnızca kişisel ve ticari olmayan** amaçla kullanabilirsiniz.
+- ✅ **İzin Verilenler:** Kaynak kodları güvenlik ve şeffaflık denetimi için okuyabilir; resmi [Releases](https://github.com/peepDPI/peepDPI-Turkey/releases) sayfasındaki derlenmiş sürümleri **yalnızca kişisel ve ticari olmayan** amaçla kullanabilirsiniz.
 - ❌ **Kesinlikle Yasak Olanlar:** Telif hakkı sahibinin önceden alınmış açık **yazılı izni olmadan** bu projenin kaynak kodunun, arayüzünün, logosunun veya kurulum dosyalarının **kopyalanması, dağıtılması, yeniden yüklenmesi, değiştirilip yayımlanması (türev ürün / rebrand) veya herhangi bir ticari faaliyette kullanılması KESİNLİKLE YASAKTIR.**
 
 Ayrıntılı Türkçe ve İngilizce lisans metni için **[LICENSE](./LICENSE)** dosyasına, paketle birlikte gelen açık kaynaklı üçüncü parti bileşenler (`GoodbyeDPI` — Apache-2.0, `WinDivert` — LGPL-3.0) için **[THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md)** dosyasına bakınız.

@@ -1,6 +1,8 @@
 # Profiller ve ISS Rehberi
 
-peepDPI, Türkiye'deki internet servis sağlayıcıları için optimize edilmiş **7 hazır profil** ve sınırsız **Özel Profil** desteği sunar.
+peepDPI, Türkiye'deki internet servis sağlayıcıları için optimize edilmiş **7 hazır profil**, isteğe bağlı **İSS Algılama & Akıllı Profil Önerisi** ve sınırsız **Özel Profil** desteği sunar.
+
+> **İSS Algılama (Sıfır Telemetri):** Kontrol Paneli altındaki **İSS'mi Algıla** butonuna tıkladığınızda peepDPI yalnızca o anki isteğinizle İSS bilginizi (Türk Telekom, Superonline, TurkNet, Vodafone, Kablonet vb.) algılar ve hattınız için en uyumlu profili tek tıkla seçip bağlamanızı sağlar.
 
 ---
 

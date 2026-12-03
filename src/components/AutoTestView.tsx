@@ -11,6 +11,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
+import { useI18n } from "../i18n";
 import type { ProfileTestResult } from "../types";
 
 interface AutoTestViewProps {
@@ -51,6 +52,7 @@ export function AutoTestView({
   onCancelTest,
   onApplyProfileAndConnect,
 }: AutoTestViewProps) {
+  const { tr } = useI18n();
   const [selectedTargets, setSelectedTargets] = useState<string[]>(() => {
     const base = [
       defaultUrl || "https://discord.com",
@@ -65,7 +67,7 @@ export function AutoTestView({
   const toggleTarget = (url: string) => {
     setSelectedTargets((prev) => {
       if (prev.includes(url)) {
-        if (prev.length <= 1) return prev; // Keep at least 1 target
+        if (prev.length <= 1) return prev;
         return prev.filter((u) => u !== url);
       }
       if (prev.length >= 8) return prev;
@@ -97,10 +99,10 @@ export function AutoTestView({
     [results]
   );
 
-  // Rank by most passed targets first, then lowest average latency
   const bestWorking = useMemo(() => {
     const successes = results.filter(
-      (r) => r.status === "success" && (r.passedTargets > 0 || r.latencyMs !== null)
+      (r) =>
+        r.status === "success" && (r.passedTargets > 0 || r.latencyMs !== null)
     );
     if (successes.length === 0) return null;
     return [...successes].sort((a, b) => {
@@ -118,25 +120,28 @@ export function AutoTestView({
       {/* Header */}
       <div>
         <h2 className="text-lg font-semibold text-zinc-950 dark:text-white tracking-tight">
-          Akıllı Çoklu Hedef Profil Testi
+          {tr("Akıllı Çoklu Hedef Profil Testi", "Smart Multi-Target Profile Benchmark")}
         </h2>
         <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-          Hazır ve özel profilleri sırayla başlatır, seçtiğiniz tüm hedeflere
-          paralel HTTPS bağlantısı deneyerek ISS&apos;nizde en yüksek başarı ve
-          en düşük gecikmeyi veren profili bulur.
+          {tr(
+            "Hazır ve özel profilleri sırayla başlatır, seçtiğiniz tüm hedeflere paralel HTTPS bağlantısı deneyerek İSS'nizde en yüksek başarı ve en düşük gecikmeyi veren profili bulur.",
+            "Benchmarks built-in and custom profiles concurrently across all selected HTTPS targets to find the highest-scoring, lowest-latency profile for your ISP."
+          )}
         </p>
       </div>
 
       {/* Control Box */}
       <div className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 p-5 space-y-4">
-        {/* Preset Multi-select Chips */}
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-              Test Hedefleri ({selectedTargets.length}/8 seçili)
+              {tr(
+                `Test Hedefleri (${selectedTargets.length}/8 seçili)`,
+                `Test Targets (${selectedTargets.length}/8 selected)`
+              )}
             </span>
             <span className="text-[11px] text-zinc-500">
-              Birden fazla site seçebilirsiniz
+              {tr("Birden fazla site seçebilirsiniz", "Select multiple targets")}
             </span>
           </div>
 
@@ -161,7 +166,6 @@ export function AutoTestView({
               );
             })}
 
-            {/* Custom added target chips */}
             {selectedTargets
               .filter((u) => !TARGET_PRESETS.some((p) => p.url === u))
               .map((url) => (
@@ -175,7 +179,7 @@ export function AutoTestView({
                     disabled={testing || selectedTargets.length <= 1}
                     onClick={() => toggleTarget(url)}
                     className="opacity-70 hover:opacity-100 cursor-pointer disabled:opacity-30"
-                    aria-label="Hedefi kaldır"
+                    aria-label={tr("Hedefi kaldır", "Remove target")}
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -184,7 +188,6 @@ export function AutoTestView({
           </div>
         </div>
 
-        {/* Custom Target Input + Start Button */}
         <div className="flex flex-col sm:flex-row gap-2.5">
           <div className="flex-1 flex gap-2">
             <input
@@ -198,7 +201,7 @@ export function AutoTestView({
                 }
               }}
               disabled={testing || selectedTargets.length >= 8}
-              placeholder="Özel hedef ekle (ör. reddit.com)"
+              placeholder={tr("Özel hedef ekle (ör. reddit.com)", "Add custom target (e.g. reddit.com)")}
               className="flex-1 bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white disabled:opacity-60"
             />
             <button
@@ -210,7 +213,7 @@ export function AutoTestView({
               className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white text-xs font-medium transition-colors cursor-pointer disabled:opacity-40 shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
-              Ekle
+              {tr("Ekle", "Add")}
             </button>
           </div>
 
@@ -220,7 +223,7 @@ export function AutoTestView({
               className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
             >
               <Square className="w-3.5 h-3.5 fill-current" />
-              Testi Durdur
+              {tr("Testi Durdur", "Stop Benchmark")}
             </button>
           ) : (
             <button
@@ -229,13 +232,14 @@ export function AutoTestView({
               className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
-              {totalProfilesToTest} Profil × {selectedTargets.length} Hedef Test
-              Et
+              {tr(
+                `${totalProfilesToTest} Profil × ${selectedTargets.length} Hedef Test Et`,
+                `Test ${totalProfilesToTest} Profiles × ${selectedTargets.length} Targets`
+              )}
             </button>
           )}
         </div>
 
-        {/* Custom Profile Toggle */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-zinc-200/70 dark:border-zinc-800/80">
           <label className="inline-flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer select-none">
             <input
@@ -246,28 +250,27 @@ export function AutoTestView({
               className="rounded border-zinc-300 dark:border-zinc-700 accent-zinc-950 dark:accent-white"
             />
             <span>
-              Özel profillerimi de teste dahil et{" "}
+              {tr("Özel profillerimi de teste dahil et", "Include my custom profiles")}{" "}
               <span className="font-mono text-[11px] text-zinc-500">
-                ({customProfileCount} özel profil)
+                ({customProfileCount} {tr("özel profil", "custom")})
               </span>
             </span>
           </label>
 
           {!isAdmin && (
             <span className="text-[11px] text-zinc-600 dark:text-zinc-400 font-medium">
-              Test için Yönetici yetkisi gerekir.
+              {tr("Test için Yönetici yetkisi gerekir.", "Administrator privileges required.")}
             </span>
           )}
         </div>
 
-        {/* Progress Bar */}
         {results.length > 0 && (
           <div className="space-y-1.5 pt-1">
             <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
               <span>
                 {testing
-                  ? "Profiller çoklu hedefle test ediliyor..."
-                  : "Test tamamlandı"}
+                  ? tr("Profiller çoklu hedefle test ediliyor...", "Benchmarking profiles across targets...")
+                  : tr("Test tamamlandı", "Benchmark completed")}
               </span>
               <span className="font-mono">
                 {completedCount} / {results.length}
@@ -298,13 +301,14 @@ export function AutoTestView({
             </div>
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-wide opacity-75">
-                En Yüksek Skorlu Profil Bulundu
+                {tr("En Yüksek Skorlu Profil Bulundu", "Top-Scoring Profile Found")}
               </div>
               <div className="text-sm font-bold mt-0.5 flex items-center gap-2">
                 <span>{bestWorking.profileName}</span>
                 {bestWorking.totalTargets > 1 && (
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/15 dark:bg-black/15">
-                    {bestWorking.passedTargets}/{bestWorking.totalTargets} hedef
+                    {bestWorking.passedTargets}/{bestWorking.totalTargets}{" "}
+                    {tr("hedef", "targets")}
                   </span>
                 )}
               </div>
@@ -315,7 +319,7 @@ export function AutoTestView({
             onClick={() => onApplyProfileAndConnect(bestWorking.profileId)}
             className="px-4 py-2 rounded-xl bg-white hover:bg-zinc-200 text-black dark:bg-black dark:hover:bg-zinc-800 dark:text-white font-semibold text-xs transition-colors cursor-pointer"
           >
-            Bu Profili Seç ve Bağlan
+            {tr("Bu Profili Seç ve Bağlan", "Select & Connect")}
           </button>
         </div>
       )}
@@ -325,12 +329,13 @@ export function AutoTestView({
         <div className="rounded-2xl bg-white/70 dark:bg-[#0f0f11]/60 border border-dashed border-zinc-300 dark:border-zinc-800 p-10 text-center">
           <FlaskConical className="w-9 h-9 text-zinc-400 dark:text-zinc-600 mx-auto mb-3" />
           <h3 className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-            Henüz test başlatılmadı
+            {tr("Henüz test başlatılmadı", "No benchmark run yet")}
           </h3>
           <p className="text-xs text-zinc-500 mt-1 max-w-md mx-auto">
-            Hedef sitelerinizi seçip testi başlattığınızda her profil paralel
-            HTTPS yoklamasıyla yaklaşık 5-6 saniyede puanlanır. Test süresince
-            mevcut peepDPI bağlantısı geçici olarak durdurulur.
+            {tr(
+              "Hedef sitelerinizi seçip testi başlattığınızda her profil paralel HTTPS yoklamasıyla puanlanır. Test süresince mevcut peepDPI bağlantısı geçici olarak durdurulur.",
+              "Select your target websites and start the benchmark. Each profile is scored via parallel HTTPS probes while any existing connection is paused."
+            )}
           </p>
         </div>
       ) : (
@@ -366,12 +371,12 @@ export function AutoTestView({
                         </span>
                         {r.isCustom && (
                           <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
-                            Özel
+                            {tr("Özel", "Custom")}
                           </span>
                         )}
                         {isBest && (
                           <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-zinc-950 text-white dark:bg-white dark:text-black">
-                            En İyi
+                            {tr("En İyi", "Best")}
                           </span>
                         )}
                       </div>
@@ -404,29 +409,28 @@ export function AutoTestView({
                         onClick={() => onApplyProfileAndConnect(r.profileId)}
                         className="px-3 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-[11px] font-semibold transition-colors cursor-pointer"
                       >
-                        Kullan
+                        {tr("Kullan", "Use")}
                       </button>
                     )}
                   </div>
                 </div>
 
-                {/* Per-Target Inline Breakdown */}
                 {r.targetResults && r.targetResults.length > 0 && (
                   <div className="pl-7 flex flex-wrap gap-1.5">
-                    {r.targetResults.map((tr) => (
+                    {r.targetResults.map((resItem) => (
                       <span
-                        key={tr.url}
-                        title={tr.detail}
+                        key={resItem.url}
+                        title={resItem.detail}
                         className={`inline-flex items-center gap-1 font-mono text-[10px] px-2 py-0.5 rounded-md border ${
-                          tr.ok
+                          resItem.ok
                             ? "bg-zinc-100 dark:bg-black border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
                             : "bg-zinc-50 dark:bg-black/40 border-zinc-200 dark:border-zinc-800/80 text-zinc-400 dark:text-zinc-500 line-through"
                         }`}
                       >
-                        <span>{tr.ok ? "✓" : "✗"}</span>
-                        <span>{shortHost(tr.url)}</span>
-                        {tr.latencyMs !== null && (
-                          <span className="opacity-70">{tr.latencyMs}ms</span>
+                        <span>{resItem.ok ? "✓" : "✗"}</span>
+                        <span>{shortHost(resItem.url)}</span>
+                        {resItem.latencyMs !== null && (
+                          <span className="opacity-70">{resItem.latencyMs}ms</span>
                         )}
                       </span>
                     ))}

@@ -11,14 +11,15 @@ mod updater;
 use chrono::Utc;
 use models::{
     AppSettings, AppStatus, BugReportBuildResult, BugReportSubmission, BugReportSuggestion,
-    ConnectionProbeResult, CustomProfile, DefenderExclusionStatus, DiagnosticsReport, DnsPreset,
-    DohStatus, EmergencyRecoveryReport, GithubRelease, LogEntry, NetworkAdapterInfo, Profile,
-    ProfileTestResult, RecoveryStepResult, SettingsBackupEnvelope, UpdateCheckResult, WindowBounds,
+    ConnectionProbeResult, CustomProfile, DefenderExclusionStatus, DiagnosticsReport,
+    DnsBenchmarkEntry, DnsPreset, DohStatus, EmergencyRecoveryReport, GithubRelease,
+    IspDetectionResult, LogEntry, NetworkAdapterInfo, Profile, ProfileTestResult,
+    RecoveryStepResult, SettingsBackupEnvelope, UpdateCheckResult, WindowBounds,
 };
 use profiles::{
-    blacklist_file_path, build_profile_args, find_profile_in, format_args_preview,
-    get_all_profiles, get_builtin_profiles, get_dns_presets, sanitize_domain, save_settings,
-    sync_blacklist_file, validate_custom_args,
+    blacklist_file_path, build_profile_args, default_profile_id, find_profile_in,
+    format_args_preview, get_all_profiles, get_builtin_profiles, get_dns_presets, sanitize_domain,
+    save_settings, sync_blacklist_file, validate_custom_args,
 };
 use state::AppState;
 use std::process::Stdio;
@@ -263,6 +264,12 @@ async fn build_status(app: &AppHandle, state: &AppState) -> AppStatus {
         hotkey_registered: hk.registered,
         hotkey_shortcut: hk.shortcut,
         hotkey_error: hk.error,
+        is_store_build: cfg!(feature = "store"),
+        edition: if cfg!(feature = "global") {
+            "global".into()
+        } else {
+            "turkey".into()
+        },
     }
 }
 
@@ -595,12 +602,19 @@ fn parse_and_sanitize_settings_backup(
 
     // Validate selected profile exists in built-ins or imported custom profiles
     if find_profile_in(&imported.selected_profile_id, &imported.custom_profiles).is_none() {
-        imported.selected_profile_id = "turkey_default".into();
+        imported.selected_profile_id = default_profile_id().into();
     }
 
-    // Validate theme & run mode
+    // Validate theme, language & run mode
     if !matches!(imported.theme.as_str(), "dark" | "light" | "system") {
         imported.theme = "dark".into();
+    }
+    if !matches!(imported.language.as_str(), "system" | "tr" | "en") {
+        imported.language = if cfg!(feature = "global") {
+            "en".into()
+        } else {
+            "system".into()
+        };
     }
     if !matches!(imported.run_mode.as_str(), "instant" | "service") {
         imported.run_mode = "instant".into();
@@ -772,7 +786,7 @@ fn delete_custom_profile(
             return Err("Silinecek özel profil bulunamadı.".into());
         }
         if settings.selected_profile_id == profile_id {
-            settings.selected_profile_id = "turkey_default".into();
+            settings.selected_profile_id = default_profile_id().into();
         }
         save_settings(&settings)?;
         settings.clone()
@@ -1552,6 +1566,66 @@ async fn get_diagnostics(
 }
 
 #[tauri::command]
+async fn run_dns_benchmark(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Vec<DnsBenchmarkEntry>, String> {
+    state.push_log(
+        &app,
+        "info",
+        "DNS Testi",
+        "DNS sunucu gecikme kıyaslaması başlatıldı (Cloudflare, Yandex, Google, AdGuard, Quad9)...",
+    );
+    let results = system::run_dns_benchmark().await;
+    if let Some(best) = results.iter().find(|r| r.reachable) {
+        state.push_log(
+            &app,
+            "success",
+            "DNS Testi",
+            format!(
+                "En hızlı DNS: {} ({}:{}) — {} ms.",
+                best.name,
+                best.ip,
+                best.port,
+                best.latency_ms.unwrap_or(0)
+            ),
+        );
+    } else {
+        state.push_log(
+            &app,
+            "warn",
+            "DNS Testi",
+            "Hiçbir DNS sunucusu UDP üzerinden yanıt vermedi.",
+        );
+    }
+    Ok(results)
+}
+
+#[tauri::command]
+async fn detect_isp(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<IspDetectionResult, String> {
+    state.push_log(
+        &app,
+        "info",
+        "İSS Algılama",
+        "Kullanıcı isteğiyle İSS ve profil önerisi sorgulanıyor...",
+    );
+    let res = system::detect_isp_and_recommend().await?;
+    state.push_log(
+        &app,
+        "success",
+        "İSS Algılama",
+        format!(
+            "Algılanan İSS: {} ({}) → Önerilen profil: {}",
+            res.isp, res.asn, res.recommended_profile_name
+        ),
+    );
+    Ok(res)
+}
+
+#[tauri::command]
 async fn fetch_github_releases() -> Result<Vec<GithubRelease>, String> {
     updater::fetch_releases().await
 }
@@ -1561,6 +1635,23 @@ async fn check_for_updates(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<UpdateCheckResult, String> {
+    if cfg!(feature = "store") {
+        let current = format!("v{}", env!("CARGO_PKG_VERSION"));
+        return Ok(UpdateCheckResult {
+            current_version: current.clone(),
+            latest_version: current,
+            update_available: false,
+            release_name: "Microsoft Store Sürümü".into(),
+            release_notes: String::new(),
+            published_at: String::new(),
+            download_url: None,
+            asset_name: None,
+            asset_size: None,
+            checksum_url: None,
+            html_url: format!("{}/releases", updater::REPO_URL),
+        });
+    }
+
     let result = updater::check_for_updates().await?;
     if result.update_available {
         state.push_log(
@@ -1603,6 +1694,13 @@ async fn download_and_install_update(
     asset_name: String,
     checksum_url: Option<String>,
 ) -> Result<(), String> {
+    if cfg!(feature = "store") {
+        return Err(
+            "Microsoft Store sürümünde güncellemeler doğrudan Microsoft Store üzerinden yönetilir."
+                .into(),
+        );
+    }
+
     state.push_log(
         &app,
         "info",
@@ -2385,6 +2483,8 @@ pub fn run() {
             get_doh_status,
             apply_adapter_dns_doh,
             disable_adapter_doh,
+            run_dns_benchmark,
+            detect_isp,
             get_diagnostics,
             get_defender_exclusion_status,
             set_defender_exclusion,

@@ -8,9 +8,20 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 use tokio::io::AsyncWriteExt;
 
-pub const GITHUB_OWNER: &str = "1emircanturan";
-pub const GITHUB_REPO: &str = "peepdpi";
-pub const REPO_URL: &str = "https://github.com/1emircanturan/peepdpi";
+#[cfg(not(feature = "global"))]
+pub const GITHUB_OWNER: &str = "peepDPI";
+#[cfg(not(feature = "global"))]
+pub const GITHUB_REPO: &str = "peepDPI-Turkey";
+#[cfg(not(feature = "global"))]
+pub const REPO_URL: &str = "https://github.com/peepDPI/peepDPI-Turkey";
+
+#[cfg(feature = "global")]
+pub const GITHUB_OWNER: &str = "peepDPI";
+#[cfg(feature = "global")]
+pub const GITHUB_REPO: &str = "peepDPI-Global";
+#[cfg(feature = "global")]
+pub const REPO_URL: &str = "https://github.com/peepDPI/peepDPI-Global";
+
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Debug, Deserialize)]
@@ -639,8 +650,11 @@ pub fn open_repo_url(url: &str) -> Result<(), String> {
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
-    if !url.starts_with(REPO_URL) {
-        return Err("Yalnızca resmi peepDPI GitHub bağlantıları açılabilir.".into());
+    let allowed = url.starts_with(REPO_URL)
+        || url.starts_with("https://github.com/peepDPI/")
+        || url.starts_with("https://peepdpi.com");
+    if !allowed {
+        return Err("Yalnızca resmi peepDPI bağlantıları açılabilir.".into());
     }
 
     let verb: Vec<u16> = OsStr::new("open").encode_wide().chain(Some(0)).collect();

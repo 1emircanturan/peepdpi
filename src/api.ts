@@ -11,10 +11,12 @@ import type {
   CustomProfile,
   DefenderExclusionStatus,
   DiagnosticsReport,
+  DnsBenchmarkEntry,
   DnsPreset,
   DohStatus,
   EmergencyRecoveryReport,
   GithubRelease,
+  IspDetectionResult,
   LogEntry,
   NetworkAdapterInfo,
   Profile,
@@ -96,6 +98,8 @@ export const api = {
     }),
   disableAdapterDoh: (providerId?: string | null) =>
     invoke<string>("disable_adapter_doh", { providerId: providerId ?? null }),
+  runDnsBenchmark: () => invoke<DnsBenchmarkEntry[]>("run_dns_benchmark"),
+  detectIsp: () => invoke<IspDetectionResult>("detect_isp"),
 
   getDiagnostics: () => invoke<DiagnosticsReport>("get_diagnostics"),
   getDefenderExclusionStatus: () =>

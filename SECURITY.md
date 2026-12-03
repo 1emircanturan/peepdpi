@@ -9,7 +9,7 @@ Aşağıdaki **peepDPI** sürümleri aktif güvenlik ve bütünlük güncellemel
 | `1.0.x` (En güncel sürüm) | :white_check_mark: Destekleniyor |
 | `< 1.0.0` | :x: Desteklenmiyor |
 
-Her zaman [GitHub Releases](https://github.com/1emircanturan/peepdpi/releases/latest) üzerinden en güncel sürümü kullanmanız önerilir.
+Her zaman [GitHub Releases](https://github.com/peepDPI/peepDPI-Turkey/releases/latest) üzerinden en güncel sürümü kullanmanız önerilir.
 
 ---
 
@@ -19,7 +19,7 @@ Her zaman [GitHub Releases](https://github.com/1emircanturan/peepdpi/releases/la
 
 Bir güvenlik açığı tespit ettiyseniz lütfen GitHub'ın **Özel Güvenlik Açığı Bildirimi** kanalını kullanın:
 
-👉 **[Özel Güvenlik Bildirimi Oluştur](https://github.com/1emircanturan/peepdpi/security/advisories/new)**
+👉 **[Özel Güvenlik Bildirimi Oluştur](https://github.com/peepDPI/peepDPI-Turkey/security/advisories/new)**
 
 Raporunuzda mümkünse şu bilgileri paylaşın:
 - Etkilenen **peepDPI** sürümü ve Windows mimarisi (`x64` / `x86`)
@@ -30,7 +30,7 @@ Raporunuzda mümkünse şu bilgileri paylaşın:
 ### Yanıt ve Değerlendirme Süreci
 - **İlk geri dönüş:** En geç **72 saat** içinde raporun alındığı teyit edilir.
 - **Doğrulama ve önceliklendirme:** Açık doğrulanır ve etki seviyesi belirlenir.
-- **Yama ve duyuru:** Düzeltme yeni bir sürüm ile [Releases](https://github.com/1emircanturan/peepdpi/releases) altında `SHA256SUMS.txt` doğrulama özetleriyle yayımlanır ve yama yayınlandıktan sonra güvenlik bülteni kamuya açılır.
+- **Yama ve duyuru:** Düzeltme yeni bir sürüm ile [Releases](https://github.com/peepDPI/peepDPI-Turkey/releases) altında `SHA256SUMS.txt` doğrulama özetleriyle yayımlanır ve yama yayınlandıktan sonra güvenlik bülteni kamuya açılır.
 
 ---
 
@@ -40,7 +40,7 @@ Raporunuzda mümkünse şu bilgileri paylaşın:
 
 - **Sıfır Telemetri:** Uygulama arka planda hiçbir kullanım verisi, analitik, IP adresi, cihaz kimliği veya otomatik çökme raporu toplamaz ve hiçbir üçüncü taraf sunucuya göndermez.
 - **İsteğe Bağlı Hata Bildirimi:** Uygulama içi **Hata Bildir** menüsü hiçbir veriyi arka planda göndermez; yalnızca kullanıcının açık onayıyla, ön izlemeli olarak GitHub üzerinde açılır. Sistem tanısı ve hata logları varsayılan olarak kapalıdır ve Windows kullanıcı adı yolları (`C:\Users\<USER>`) otomatik olarak anonimleştirilir.
-- **SHA-256 Doğrulamalı Güncellemeler:** Uygulama içi güncelleyici yalnızca resmi `https://github.com/1emircanturan/peepdpi/releases/download/` kaynağını kabul eder ve indirilen kurulum paketini `SHA256SUMS.txt` ile doğrulamadan çalıştırmaz.
+- **SHA-256 Doğrulamalı Güncellemeler:** Uygulama içi güncelleyici yalnızca resmi `https://github.com/peepDPI/peepDPI-Turkey/releases/download/` kaynağını kabul eder ve indirilen kurulum paketini `SHA256SUMS.txt` ile doğrulamadan çalıştırmaz.
 - **Girdi Doğrulama ve Komut Güvenliği:** Özel profil parametreleri ve alan adı (`--blacklist`) girdileri komut enjeksiyonu ve tehlikeli karakterlere karşı sıkı biçimde doğrulanır; dış süreçler kabuk araya girmeden doğrudan çalıştırılır.
 - **Onaylı Sistem Değişiklikleri:** Windows Defender dışlama yardımcısı yalnızca doğrulanmış `goodbyedpi.exe` / `WinDivert` çekirdek klasörü üzerinde ve açık kullanıcı onayıyla çalışır; Windows 11 Şifreli DNS (DoH) ve Acil Ağ Kurtarma işlemleri yalnızca kullanıcı tetiklediğinde uygulanır.
 - **Açık Kaynaklı Çekirdek Bileşenler:** Paketle gelen `goodbyedpi.exe` (Apache-2.0) ve `WinDivert` (LGPL-3.0) ikilileri açık kaynaklıdır; lisans ayrıntıları [THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md) dosyasındadır.
@@ -51,7 +51,7 @@ Raporunuzda mümkünse şu bilgileri paylaşın:
 
 `WinDivert.dll` ve `WinDivert64.sys` çekirdek seviyesinde ağ paketlerini incelediği için bazı antivirüs yazılımları yanlış alarm verebilir.
 
-İndirdiğiniz dosyanın resmi ve değiştirilmemiş olduğunu doğrulamak için PowerShell üzerinde şu komutu çalıştırıp [Releases](https://github.com/1emircanturan/peepdpi/releases/latest) sayfasındaki `SHA256SUMS.txt` ile karşılaştırabilirsiniz:
+İndirdiğiniz dosyanın resmi ve değiştirilmemiş olduğunu doğrulamak için PowerShell üzerinde şu komutu çalıştırıp [Releases](https://github.com/peepDPI/peepDPI-Turkey/releases/latest) sayfasındaki `SHA256SUMS.txt` ile karşılaştırabilirsiniz:
 
 ```powershell
 Get-FileHash .\peepDPI_x.x.x_x64-setup.exe -Algorithm SHA256

@@ -17,6 +17,7 @@ import {
   Wrench,
   XCircle,
 } from "lucide-react";
+import { useI18n } from "../i18n";
 import type {
   DefenderExclusionStatus,
   DiagnosticsReport,
@@ -75,6 +76,7 @@ export function DiagnosticsLogsView({
   onRunEmergencyRecovery,
   onOpenBugReport,
 }: DiagnosticsLogsViewProps) {
+  const { tr } = useI18n();
   const [filterLevel, setFilterLevel] = useState<string>("all");
   const [query, setQuery] = useState("");
   const [copiedLogs, setCopiedLogs] = useState(false);
@@ -138,11 +140,13 @@ export function DiagnosticsLogsView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-zinc-950 dark:text-white tracking-tight">
-            Sistem Tanı, Kurtarma &amp; Canlı Loglar
+            {tr("Sistem Tanı, Kurtarma & Canlı Loglar", "System Diagnostics, Recovery & Live Logs")}
           </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            WinDivert sürücü çakışması, Windows Defender dışlama yardımcısı,
-            tek tıkla acil ağ kurtarma ve gerçek zamanlı motor çıktıları.
+            {tr(
+              "WinDivert sürücü çakışması, Windows Defender dışlama yardımcısı, tek tıkla acil ağ kurtarma ve gerçek zamanlı motor çıktıları.",
+              "WinDivert driver checks, Windows Defender exclusion helper, 5-step emergency network recovery, and live console output."
+            )}
           </p>
         </div>
 
@@ -152,14 +156,14 @@ export function DiagnosticsLogsView({
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-zinc-100 dark:bg-[#0f0f11] dark:hover:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-white text-xs font-medium transition-colors cursor-pointer"
           >
             <Bug className="w-3.5 h-3.5" />
-            Hata Bildir
+            {tr("Hata Bildir", "Report Bug")}
           </button>
           <button
             onClick={onCleanWinDivert}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-zinc-100 dark:bg-[#0f0f11] dark:hover:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-white text-xs font-medium transition-colors cursor-pointer"
           >
             <Wrench className="w-3.5 h-3.5" />
-            WinDivert Temizle
+            {tr("WinDivert Temizle", "Clean WinDivert")}
           </button>
           <button
             onClick={onRunDiagnostics}
@@ -169,7 +173,7 @@ export function DiagnosticsLogsView({
             <RefreshCw
               className={`w-3.5 h-3.5 ${diagLoading ? "animate-spin" : ""}`}
             />
-            Yeniden Tara
+            {tr("Yeniden Tara", "Re-scan")}
           </button>
         </div>
       </div>

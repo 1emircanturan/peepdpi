@@ -669,6 +669,8 @@ mod tests {
             hotkey_registered: false,
             hotkey_shortcut: "Ctrl+Alt+P".into(),
             hotkey_error: None,
+            is_store_build: false,
+            edition: "turkey".into(),
         };
         let settings = AppSettings::default();
         let diag = DiagnosticsReport {

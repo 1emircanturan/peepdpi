@@ -1,20 +1,28 @@
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Copy, Minus, Square, X } from "lucide-react";
+import { Copy, Globe, Minus, Square, X } from "lucide-react";
 import peepLogo from "../assets/peeplogo.png";
 import { APP_VERSION } from "../changelog";
-import type { AppStatus } from "../types";
+import { useI18n } from "../i18n";
+import type { AppStatus, LanguageMode } from "../types";
 
 interface TitlebarProps {
   status: AppStatus | null;
   activeProfileLabel?: string;
+  onQuickToggleLanguage?: (next: LanguageMode) => void;
 }
 
-export function Titlebar({ status, activeProfileLabel }: TitlebarProps) {
+export function Titlebar({
+  status,
+  activeProfileLabel,
+  onQuickToggleLanguage,
+}: TitlebarProps) {
+  const { lang, tr } = useI18n();
   const [maximized, setMaximized] = useState(false);
 
   const isConnected =
     Boolean(status?.instantRunning) || Boolean(status?.service.running);
+  const isGlobal = status?.edition === "global";
 
   useEffect(() => {
     const win = getCurrentWindow();
@@ -77,7 +85,7 @@ export function Titlebar({ status, activeProfileLabel }: TitlebarProps) {
           draggable={false}
         />
         <span className="text-xs font-bold tracking-tight text-zinc-950 dark:text-white">
-          peepDPI
+          {isGlobal ? "peepDPI Global" : "peepDPI"}
         </span>
         <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-500">
           v{APP_VERSION}
@@ -95,24 +103,41 @@ export function Titlebar({ status, activeProfileLabel }: TitlebarProps) {
           />
           <span className="truncate">
             {isConnected
-              ? `Aktif · ${activeProfileLabel || "Bağlı"}`
-              : "Pasif"}
+              ? `${tr("Aktif", "Active")} · ${
+                  activeProfileLabel || tr("Bağlı", "Connected")
+                }`
+              : tr("Pasif", "Idle")}
           </span>
         </span>
       </div>
 
-      {/* Right: Window Controls */}
+      {/* Right: Quick Language Switch & Window Controls */}
       <div className="flex items-center gap-0.5">
+        {onQuickToggleLanguage && (
+          <button
+            type="button"
+            onClick={() => onQuickToggleLanguage(lang === "tr" ? "en" : "tr")}
+            title={tr("İngilizceye geç (EN)", "Switch to Turkish (TR)")}
+            className="h-6 px-2 mr-1 rounded-md inline-flex items-center gap-1 text-[10px] font-mono font-semibold text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
+          >
+            <Globe className="w-3 h-3" />
+            {lang.toUpperCase()}
+          </button>
+        )}
         <button
           onClick={handleMinimize}
-          title="Küçült"
+          title={tr("Küçült", "Minimize")}
           className="w-9 h-7 rounded-md flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
         >
           <Minus className="w-3.5 h-3.5" />
         </button>
         <button
           onClick={handleToggleMaximize}
-          title={maximized ? "Önceki Boyut" : "Büyüt"}
+          title={
+            maximized
+              ? tr("Önceki Boyut", "Restore")
+              : tr("Büyüt", "Maximize")
+          }
           className="w-9 h-7 rounded-md flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
         >
           {maximized ? (
@@ -123,7 +148,7 @@ export function Titlebar({ status, activeProfileLabel }: TitlebarProps) {
         </button>
         <button
           onClick={handleClose}
-          title="Kapat"
+          title={tr("Kapat", "Close")}
           className="w-9 h-7 rounded-md flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:bg-zinc-950 hover:text-white dark:hover:bg-white dark:hover:text-black transition-colors cursor-pointer"
         >
           <X className="w-3.5 h-3.5" />

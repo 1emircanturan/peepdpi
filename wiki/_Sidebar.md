@@ -10,6 +10,6 @@
 ---
 
 **Bağlantılar**
-- [En Son Sürüm](https://github.com/1emircanturan/peepdpi/releases/latest)
-- [Güvenlik Politikası](https://github.com/1emircanturan/peepdpi/blob/main/SECURITY.md)
-- [Özel Güvenlik Bildirimi](https://github.com/1emircanturan/peepdpi/security/advisories/new)
+- [En Son Sürüm](https://github.com/peepDPI/peepDPI-Turkey/releases/latest)
+- [Güvenlik Politikası](https://github.com/peepDPI/peepDPI-Turkey/blob/main/SECURITY.md)
+- [Özel Güvenlik Bildirimi](https://github.com/peepDPI/peepDPI-Turkey/security/advisories/new)

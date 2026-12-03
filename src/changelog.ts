@@ -1,11 +1,39 @@
 import type { GithubRelease } from "./types";
 
-export const APP_VERSION = "1.0.6";
-export const GITHUB_REPO_SLUG = "1emircanturan/peepdpi";
+export const APP_VERSION = "1.0.7";
+export const IS_GLOBAL_EDITION = import.meta.env.VITE_EDITION === "global";
+export const GITHUB_REPO_SLUG = IS_GLOBAL_EDITION
+  ? "peepDPI/peepDPI-Global"
+  : "peepDPI/peepDPI-Turkey";
 export const GITHUB_REPO_URL = `https://github.com/${GITHUB_REPO_SLUG}`;
 export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases`;
 
 export const FALLBACK_RELEASES: GithubRelease[] = [
+  {
+    tagName: "v1.0.7",
+    name: IS_GLOBAL_EDITION
+      ? "peepDPI Global v1.0.7 — DNS Speed Benchmark, ISP Advisor & Full TR/EN Localization"
+      : "peepDPI v1.0.7 — DNS Hız Testi, İSS Algılama & Tam TR/EN Dil Desteği",
+    body: IS_GLOBAL_EDITION
+      ? [
+          "### Highlights",
+          "- **DNS Speed Benchmark:** Concurrently benchmarks Cloudflare, Google, AdGuard, Quad9, and Yandex DNS resolvers in milliseconds and applies the fastest resolver in one click (Windows 11 DoH, Adapter DNS, or Built-in DNS).",
+          "- **On-Demand ISP Detection & Smart Profile Advisor:** Zero-telemetry on-demand ISP/ASN lookup that highlights the best recommended DPI profile for your connection.",
+          "- **Full English & Turkish Localization (EN / TR / System):** Native bilingual UI with automatic OS language detection and instant language switching under Settings → Appearance & Language.",
+          "- **Microsoft Store (MSIX) & WinGet Packaging:** Includes `--features store` Store-compliant packaging pipeline and official WinGet manifests.",
+        ].join("\n")
+      : [
+          "### Yenilikler",
+          "- **DNS Hız Testi (DNS Benchmark):** Cloudflare, Yandex (Port 1253 & 53), Google, AdGuard ve Quad9 sunucularını paralel ölçer; en düşük gecikmeli DNS'i tek tıkla Windows 11 DoH, Adaptör DNS veya Dahili DNS olarak uygulamanızı sağlar.",
+          "- **İSS Algılama & Akıllı Profil Önerisi:** Sıfır telemetri ilkesiyle yalnızca tıkladığınızda İSS'nizi (Türk Telekom, Superonline, TurkNet, Vodafone, Kablonet vb.) algılar ve hattınız için en ideal başlangıç profilini tek tıkla seçmenizi sağlar.",
+          "- **Tam Türkçe & İngilizce (TR / EN / Sistem) Dil Desteği:** Windows sistem dilini otomatik algılar; başlık çubuğundan veya Ayarlar → Görünüm & Dil altından anında Türkçe / English geçişi sunar (Microsoft Store `en-US` listelemesiyle tam uyumlu).",
+          "- **peepDPI GitHub Organizasyonu, Microsoft Store MSIX & WinGet Altyapısı:** Proje `peepDPI/peepDPI-Turkey` ve `peepDPI/peepDPI-Global` olarak ayrıldı; `--features store` MSIX paketi ve resmi WinGet manifestleri eklendi.",
+        ].join("\n"),
+    publishedAt: "2026-12-03T07:30:00Z",
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.7`,
+    prerelease: false,
+    assets: [],
+  },
   {
     tagName: "v1.0.6",
     name: "peepDPI v1.0.6 — Uyku/Ağ Otomatik Yenileme, Ayar Yedekleme & Pencere Konumu Hatırlama",

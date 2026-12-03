@@ -2,6 +2,119 @@ use crate::models::{AppSettings, CustomDnsConfig, CustomProfile, DnsPreset, Prof
 use std::fs;
 use std::path::{Path, PathBuf};
 
+pub fn default_profile_id() -> &'static str {
+    if cfg!(feature = "global") {
+        "global_default"
+    } else {
+        "turkey_default"
+    }
+}
+
+#[cfg(feature = "global")]
+pub fn get_builtin_profiles() -> Vec<Profile> {
+    vec![
+        Profile {
+            id: "global_default".into(),
+            name: "Global Standard (-9 + Built-in DNS)".into(),
+            short_label: "Global (-9)".into(),
+            description: "Recommended universal DPI bypass mode (-9) with built-in DNS redirection. Works across most ISPs worldwide without changing Windows DNS settings.".into(),
+            base_args: vec!["-9".into()],
+            uses_dns_redir: true,
+            has_ttl: false,
+            is_aggressive: false,
+            recommended: true,
+            is_custom: false,
+            tags: vec!["Recommended".into(), "Built-in DNS".into(), "Mode -9".into()],
+            note: "Universal GoodbyeDPI -9 preset".into(),
+        },
+        Profile {
+            id: "global_nodns".into(),
+            name: "Global Standard (-9, System DNS)".into(),
+            short_label: "Global No-DNS".into(),
+            description: "Standard universal DPI bypass (-9) without internal DNS redirection. Ideal when using Windows 11 native DNS-over-HTTPS (DoH) or custom router DNS.".into(),
+            base_args: vec!["-9".into()],
+            uses_dns_redir: false,
+            has_ttl: false,
+            is_aggressive: false,
+            recommended: false,
+            is_custom: false,
+            tags: vec!["System DNS".into(), "DoH Friendly".into(), "Mode -9".into()],
+            note: "Pairs with Windows 11 DoH".into(),
+        },
+        Profile {
+            id: "global_balanced".into(),
+            name: "Balanced Mode (-5 + Built-in DNS)".into(),
+            short_label: "Balanced (-5)".into(),
+            description: "Balanced packet fragmentation (-5) combined with built-in DNS redirection. Try this if -9 causes slowdowns on specific websites.".into(),
+            base_args: vec!["-5".into()],
+            uses_dns_redir: true,
+            has_ttl: false,
+            is_aggressive: false,
+            recommended: false,
+            is_custom: false,
+            tags: vec!["Balanced".into(), "Built-in DNS".into(), "Mode -5".into()],
+            note: "Universal GoodbyeDPI -5 preset".into(),
+        },
+        Profile {
+            id: "global_sni_frag".into(),
+            name: "SNI Fragmentation (-e 2 --native-frag + DNS)".into(),
+            short_label: "SNI Frag".into(),
+            description: "Splits HTTPS ClientHello SNI packets at byte 2 using native fragmentation for strict TLS/SNI inspection equipment.".into(),
+            base_args: vec!["-e".into(), "2".into(), "--native-frag".into()],
+            uses_dns_redir: true,
+            has_ttl: false,
+            is_aggressive: false,
+            recommended: false,
+            is_custom: false,
+            tags: vec!["SNI Split".into(), "Native Frag".into(), "Built-in DNS".into()],
+            note: "Effective against strict HTTPS SNI filters".into(),
+        },
+        Profile {
+            id: "global_wrong_checksum".into(),
+            name: "Fake Packet / Wrong Checksum (-9 --wrong-checksum)".into(),
+            short_label: "Checksum (-9)".into(),
+            description: "Aggressive mode injecting fake packets with invalid TCP checksums for stateful DPI appliances that ignore basic fragmentation.".into(),
+            base_args: vec!["-9".into(), "--wrong-checksum".into()],
+            uses_dns_redir: true,
+            has_ttl: false,
+            is_aggressive: true,
+            recommended: false,
+            is_custom: false,
+            tags: vec!["Aggressive".into(), "Wrong Checksum".into(), "Built-in DNS".into()],
+            note: "For strict stateful DPI filters".into(),
+        },
+        Profile {
+            id: "global_ttl5".into(),
+            name: "TTL Hop Limit (-5 --set-ttl 5 + DNS)".into(),
+            short_label: "TTL 5 (-5)".into(),
+            description: "Combines -5 fragmentation with hop-limited fake packets (TTL 5) and built-in DNS redirection for ISP boxes closer to the edge.".into(),
+            base_args: vec!["-5".into(), "--set-ttl".into(), "5".into()],
+            uses_dns_redir: true,
+            has_ttl: true,
+            is_aggressive: false,
+            recommended: false,
+            is_custom: false,
+            tags: vec!["TTL 5".into(), "Built-in DNS".into(), "Mode -5".into()],
+            note: "Hop-limited fake packet preset".into(),
+        },
+        Profile {
+            id: "global_minimal".into(),
+            name: "Safe Minimal (-1, System DNS)".into(),
+            short_label: "Minimal (-1)".into(),
+            description: "Most compatible minimal bypass mode (-1) with no TTL or internal DNS changes. Lowest risk of affecting online games or banking sites.".into(),
+            base_args: vec!["-1".into()],
+            uses_dns_redir: false,
+            has_ttl: false,
+            is_aggressive: false,
+            recommended: false,
+            is_custom: false,
+            tags: vec!["Minimal".into(), "System DNS".into(), "Mode -1".into()],
+            note: "Lightest compatibility preset".into(),
+        },
+    ]
+}
+
+#[cfg(not(feature = "global"))]
 pub fn get_builtin_profiles() -> Vec<Profile> {
     vec![
         Profile {

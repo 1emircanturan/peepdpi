@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import peepLogo from "../assets/peeplogo.png";
 import { APP_VERSION } from "../changelog";
+import { useI18n } from "../i18n";
 import type { AppStatus, TabId, ThemeMode } from "../types";
 
 interface SidebarProps {
@@ -29,68 +30,6 @@ interface SidebarProps {
   updateAvailable: boolean;
 }
 
-const MAIN_NAV: Array<{
-  id: TabId;
-  label: string;
-  subtitle: string;
-  icon: typeof Power;
-}> = [
-  {
-    id: "dashboard",
-    label: "Kontrol Paneli",
-    subtitle: "Bağlan ve yönet",
-    icon: Power,
-  },
-  {
-    id: "profiles",
-    label: "Profiller & DNS",
-    subtitle: "Profiller, Blacklist & DNS",
-    icon: Sliders,
-  },
-  {
-    id: "autotest",
-    label: "Otomatik Test",
-    subtitle: "Çalışan profili bul",
-    icon: FlaskConical,
-  },
-  {
-    id: "adapter-dns",
-    label: "Adaptör DNS",
-    subtitle: "Sistem DNS ayarı",
-    icon: Globe,
-  },
-  {
-    id: "diagnostics",
-    label: "Tanı & Loglar",
-    subtitle: "Sorun giderme & konsol",
-    icon: Terminal,
-  },
-];
-
-const SECONDARY_NAV: Array<{
-  id: TabId;
-  label: string;
-  icon: typeof Settings;
-  badge?: string;
-}> = [
-  {
-    id: "changelog",
-    label: "Güncelleme Notları",
-    icon: History,
-    badge: `v${APP_VERSION}`,
-  },
-  {
-    id: "bug-report",
-    label: "Hata Bildir",
-    icon: Bug,
-  },
-  {
-    id: "settings",
-    label: "Ayarlar",
-    icon: Settings,
-  },
-];
-
 export function Sidebar({
   activeTab,
   onSelectTab,
@@ -101,8 +40,72 @@ export function Sidebar({
   hasDiagWarning,
   updateAvailable,
 }: SidebarProps) {
+  const { tr } = useI18n();
   const isConnected =
     Boolean(status?.instantRunning) || Boolean(status?.service.running);
+  const isGlobal = status?.edition === "global";
+
+  const MAIN_NAV: Array<{
+    id: TabId;
+    label: string;
+    subtitle: string;
+    icon: typeof Power;
+  }> = [
+    {
+      id: "dashboard",
+      label: tr("Kontrol Paneli", "Dashboard"),
+      subtitle: tr("Bağlan ve yönet", "Connect & manage"),
+      icon: Power,
+    },
+    {
+      id: "profiles",
+      label: tr("Profiller & DNS", "Profiles & DNS"),
+      subtitle: tr("Profiller, Blacklist & DNS", "Profiles, Blacklist & DNS"),
+      icon: Sliders,
+    },
+    {
+      id: "autotest",
+      label: tr("Otomatik Test", "Auto Benchmark"),
+      subtitle: tr("Çalışan profili bul", "Find fastest profile"),
+      icon: FlaskConical,
+    },
+    {
+      id: "adapter-dns",
+      label: tr("Adaptör DNS", "Adapter DNS"),
+      subtitle: tr("DoH & DNS hız testi", "DoH & DNS speed test"),
+      icon: Globe,
+    },
+    {
+      id: "diagnostics",
+      label: tr("Tanı & Loglar", "Diagnostics"),
+      subtitle: tr("Sorun giderme & konsol", "Recovery & console"),
+      icon: Terminal,
+    },
+  ];
+
+  const SECONDARY_NAV: Array<{
+    id: TabId;
+    label: string;
+    icon: typeof Settings;
+    badge?: string;
+  }> = [
+    {
+      id: "changelog",
+      label: tr("Güncelleme Notları", "Release Notes"),
+      icon: History,
+      badge: `v${APP_VERSION}`,
+    },
+    {
+      id: "bug-report",
+      label: tr("Hata Bildir", "Report Bug"),
+      icon: Bug,
+    },
+    {
+      id: "settings",
+      label: tr("Ayarlar", "Settings"),
+      icon: Settings,
+    },
+  ];
 
   return (
     <aside className="w-60 shrink-0 border-r border-zinc-200 dark:border-zinc-800/90 bg-white dark:bg-[#0a0a0b] flex flex-col justify-between p-4 transition-colors">
@@ -120,11 +123,11 @@ export function Sidebar({
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
               <h1 className="text-[15px] font-bold tracking-tight text-zinc-950 dark:text-white truncate">
-                peepDPI
+                {isGlobal ? "peepDPI" : "peepDPI"}
               </h1>
               <button
                 onClick={() => onSelectTab("changelog")}
-                title="Güncelleme Notlarını Gör"
+                title={tr("Güncelleme Notlarını Gör", "View Release Notes")}
                 className="text-[10px] font-mono font-medium px-1.5 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
               >
                 v{APP_VERSION}
@@ -146,10 +149,10 @@ export function Sidebar({
                 }`}
               >
                 {status?.instantRunning
-                  ? "Anlık Mod Aktif"
+                  ? tr("Anlık Mod Aktif", "Instant Mode Active")
                   : status?.service.running
-                  ? "Windows Servisi Aktif"
-                  : "Bağlı Değil"}
+                  ? tr("Windows Servisi Aktif", "Windows Service Active")
+                  : tr("Bağlı Değil", "Disconnected")}
               </span>
             </div>
           </div>
@@ -212,7 +215,7 @@ export function Sidebar({
           })}
         </nav>
 
-        {/* Secondary Navigation (Changelog + Settings) */}
+        {/* Secondary Navigation */}
         <div className="mt-3 pt-3 border-t border-zinc-200 dark:border-zinc-800/80 space-y-1">
           {SECONDARY_NAV.map((item) => {
             const Icon = item.icon;
@@ -233,7 +236,7 @@ export function Sidebar({
                     {item.label}
                   </span>
                 </span>
-                {(item.id === "changelog" && updateAvailable) ? (
+                {item.id === "changelog" && updateAvailable ? (
                   <span
                     className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-md ${
                       active
@@ -241,7 +244,7 @@ export function Sidebar({
                         : "bg-zinc-950 text-white dark:bg-white dark:text-black"
                     }`}
                   >
-                    Yeni
+                    {tr("Yeni", "New")}
                   </span>
                 ) : (
                   item.badge && (
@@ -264,7 +267,6 @@ export function Sidebar({
 
       {/* Bottom Quick Theme Toggle & System Status */}
       <div className="space-y-2.5 pt-3 border-t border-zinc-200 dark:border-zinc-800/80">
-        {/* Quick Light / Dark Toggle */}
         <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
           <button
             onClick={() => onQuickToggleTheme("light")}
@@ -275,7 +277,7 @@ export function Sidebar({
             }`}
           >
             <Sun className="w-3.5 h-3.5" />
-            Açık
+            {tr("Açık", "Light")}
           </button>
           <button
             onClick={() => onQuickToggleTheme("dark")}
@@ -286,7 +288,7 @@ export function Sidebar({
             }`}
           >
             <Moon className="w-3.5 h-3.5" />
-            Koyu
+            {tr("Koyu", "Dark")}
           </button>
         </div>
 
@@ -299,17 +301,19 @@ export function Sidebar({
               ) : (
                 <ShieldAlert className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-300" />
               )}
-              Yetki
+              {tr("Yetki", "Privilege")}
             </span>
             <span className="font-semibold text-zinc-900 dark:text-white">
-              {status?.isAdmin ? "Yönetici" : "Standart"}
+              {status?.isAdmin
+                ? tr("Yönetici", "Admin")
+                : tr("Standart", "Standard")}
             </span>
           </div>
 
           <div className="flex items-center justify-between text-[11px]">
             <span className="flex items-center gap-1.5 text-zinc-500 dark:text-zinc-400">
               <Cpu className="w-3.5 h-3.5" />
-              Mimari
+              {tr("Mimari", "Arch")}
             </span>
             <span className="font-mono text-zinc-700 dark:text-zinc-300">
               {status?.arch ?? "x86_64"}
@@ -321,7 +325,7 @@ export function Sidebar({
               onClick={onRelaunchAdmin}
               className="w-full mt-1 py-1.5 px-2.5 rounded-lg text-[11px] font-semibold bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black transition-colors cursor-pointer"
             >
-              Yönetici Olarak Başlat
+              {tr("Yönetici Olarak Başlat", "Run as Administrator")}
             </button>
           )}
         </div>

@@ -15,6 +15,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { localizeProfile, useI18n } from "../i18n";
 import type {
   AppSettings,
   AppStatus,
@@ -116,6 +117,7 @@ export function ProfilesView({
   onDeleteCustomProfile,
   onApplyAndConnect,
 }: ProfilesViewProps) {
+  const { lang, tr } = useI18n();
   const [subTab, setSubTab] = useState<ProfilesSubTab>("builtin");
   const [copied, setCopied] = useState(false);
 
@@ -133,17 +135,23 @@ export function ProfilesView({
   const [domainInput, setDomainInput] = useState("");
   const [domainError, setDomainError] = useState<string | null>(null);
 
+  const localizedProfiles = useMemo(
+    () => profiles.map((p) => localizeProfile(p, lang)),
+    [profiles, lang]
+  );
+
   const builtinProfiles = useMemo(
-    () => profiles.filter((p) => !p.isCustom),
-    [profiles]
+    () => localizedProfiles.filter((p) => !p.isCustom),
+    [localizedProfiles]
   );
   const customProfiles = useMemo(
-    () => profiles.filter((p) => p.isCustom),
-    [profiles]
+    () => localizedProfiles.filter((p) => p.isCustom),
+    [localizedProfiles]
   );
 
   const selectedProfile =
-    profiles.find((p) => p.id === settings.selectedProfileId) ?? profiles[0];
+    localizedProfiles.find((p) => p.id === settings.selectedProfileId) ??
+    localizedProfiles[0];
   const selectedDnsPreset =
     dnsPresets.find((d) => d.id === settings.dnsPresetId) ?? dnsPresets[0];
 
@@ -401,14 +409,14 @@ export function ProfilesView({
   }> = [
     {
       id: "builtin",
-      label: "Hazır Profiller",
+      label: tr("Hazır Profiller", "Built-in Profiles"),
       icon: ShieldCheck,
       badge: String(builtinProfiles.length),
       highlightDot: Boolean(selectedProfile && !selectedProfile.isCustom),
     },
     {
       id: "custom",
-      label: "Özel Parametreler",
+      label: tr("Özel Parametreler", "Custom Profiles"),
       icon: Sliders,
       badge: String(customProfiles.length),
       highlightDot: Boolean(selectedProfile?.isCustom),
@@ -418,14 +426,14 @@ export function ProfilesView({
       label: "Blacklist",
       icon: Filter,
       badge: settings.blacklistEnabled
-        ? `${settings.blacklistDomains.length} aktif`
+        ? `${settings.blacklistDomains.length} ${tr("aktif", "active")}`
         : String(settings.blacklistDomains.length),
       highlightDot:
         settings.blacklistEnabled && settings.blacklistDomains.length > 0,
     },
     {
       id: "dns",
-      label: "Dahili DNS",
+      label: tr("Dahili DNS", "Built-in DNS"),
       icon: Globe2,
       badge: dnsBadge,
     },
@@ -437,18 +445,20 @@ export function ProfilesView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-zinc-950 dark:text-white tracking-tight">
-            Profiller, Özel Parametreler & DNS
+            {tr("Profiller, Özel Parametreler & DNS", "Profiles, Custom Flags & DNS")}
           </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            Hazır Türkiye profilleri, özel parametreler, Blacklist ve dahili DNS
-            ayarlarını ayrı sekmelerde yönetin.
+            {tr(
+              "Hazır profiller, özel parametreler, Blacklist ve dahili DNS ayarlarını ayrı sekmelerde yönetin.",
+              "Manage built-in presets, custom CLI profiles, domain Blacklist, and internal DNS redirection."
+            )}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {selectedProfile && (
             <span className="text-[11px] font-medium px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300">
-              Seçili:{" "}
+              {tr("Seçili:", "Selected:")}{" "}
               <strong className="text-zinc-950 dark:text-white">
                 {selectedProfile.shortLabel}
               </strong>
@@ -461,8 +471,8 @@ export function ProfilesView({
           >
             <Play className="w-3.5 h-3.5 fill-current" />
             {status?.instantRunning
-              ? "Yeni Profille Yeniden Başlat"
-              : "Seçili Profille Bağlan"}
+              ? tr("Yeni Profille Yeniden Başlat", "Restart With Selected Profile")
+              : tr("Seçili Profille Bağlan", "Connect Selected Profile")}
           </button>
         </div>
       </div>

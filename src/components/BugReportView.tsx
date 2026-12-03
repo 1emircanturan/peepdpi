@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { api } from "../api";
 import { GITHUB_REPO_URL } from "../changelog";
+import { useI18n } from "../i18n";
 import type {
   BugReportCategory,
   BugReportSubmission,
@@ -73,6 +74,7 @@ export function BugReportView({
   onOpenExternal,
   onNotify,
 }: BugReportViewProps) {
+  const { tr } = useI18n();
   const [loading, setLoading] = useState(true);
   const [suggestion, setSuggestion] = useState<BugReportSuggestion | null>(
     null
@@ -194,16 +196,18 @@ export function BugReportView({
         <div>
           <div className="flex items-center gap-2">
             <h2 className="text-lg font-semibold text-zinc-950 dark:text-white tracking-tight">
-              Hata Bildir
+              {tr("Hata Bildir", "Report a Bug")}
             </h2>
             <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md bg-zinc-950 text-white dark:bg-white dark:text-black">
               <ShieldCheck className="w-3 h-3" />
-              Sıfır Telemetri
+              {tr("Sıfır Telemetri", "Zero Telemetry")}
             </span>
           </div>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            Sistem hatasına göre başlık ve açıklama otomatik hazırlanır; loglar
-            yalnızca siz isterseniz eklenir.
+            {tr(
+              "Sistem hatasına göre başlık ve açıklama otomatik hazırlanır; loglar yalnızca siz isterseniz eklenir.",
+              "Drafts title and description from local diagnostics; logs are strictly opt-in and locally masked."
+            )}
           </p>
         </div>
 
@@ -215,7 +219,7 @@ export function BugReportView({
           <RefreshCw
             className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`}
           />
-          Sisteme Göre Otomatik Doldur
+          {tr("Sisteme Göre Otomatik Doldur", "Auto-Fill From System")}
         </button>
       </div>
 

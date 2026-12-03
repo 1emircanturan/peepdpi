@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import peepLogo from "../assets/peeplogo.png";
+import { localizeProfile, useI18n } from "../i18n";
 import type {
   AppSettings,
   AppStatus,
@@ -79,9 +80,15 @@ export function OnboardingModal({
   onComplete,
   onDismiss,
 }: OnboardingModalProps) {
+  const { lang, tr } = useI18n();
+  const localizedProfiles = useMemo(
+    () => profiles.map((p) => localizeProfile(p, lang)),
+    [profiles, lang]
+  );
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [chosenProfileId, setChosenProfileId] = useState(
-    settings.selectedProfileId || "turkey_default"
+    settings.selectedProfileId ||
+      (status?.edition === "global" ? "global_default" : "turkey_default")
   );
   const [enableAutostart, setEnableAutostart] = useState(
     Boolean(status?.autostartEnabled)
@@ -156,10 +163,13 @@ export function OnboardingModal({
             </div>
             <div>
               <h2 className="text-sm font-bold text-zinc-950 dark:text-white">
-                peepDPI İlk Kurulum Sihirbazı
+                {tr("peepDPI İlk Kurulum Sihirbazı", "peepDPI Setup Wizard")}
               </h2>
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                Adım {step} / 3 · Sıfır telemetri · 1 dakikada hazır
+                {tr(
+                  `Adım ${step} / 3 · Sıfır telemetri · 1 dakikada hazır`,
+                  `Step ${step} / 3 · Zero telemetry · Ready in 1 minute`
+                )}
               </p>
             </div>
           </div>
@@ -363,10 +373,10 @@ export function OnboardingModal({
               {/* Manual Profile Selector */}
               <div className="space-y-1.5">
                 <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                  Seçili Profil
+                  {tr("Seçili Profil", "Selected Profile")}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-1">
-                  {profiles.map((p) => {
+                  {localizedProfiles.map((p) => {
                     const selected = chosenProfileId === p.id;
                     const res = testResults.find((r) => r.profileId === p.id);
                     return (

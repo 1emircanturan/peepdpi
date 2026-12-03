@@ -65,6 +65,14 @@ fn default_theme() -> String {
     "dark".to_string()
 }
 
+fn default_language() -> String {
+    if cfg!(feature = "global") {
+        "en".to_string()
+    } else {
+        "system".to_string()
+    }
+}
+
 fn default_true() -> bool {
     true
 }
@@ -105,6 +113,8 @@ pub struct AppSettings {
     pub test_url: String,
     #[serde(default = "default_theme")]
     pub theme: String, // "dark" | "light" | "system"
+    #[serde(default = "default_language")]
+    pub language: String, // "system" | "tr" | "en"
     #[serde(default = "default_true")]
     pub auto_check_updates: bool,
     #[serde(default)]
@@ -141,15 +151,25 @@ pub struct AppSettings {
 
 impl Default for AppSettings {
     fn default() -> Self {
+        let is_global = cfg!(feature = "global");
         Self {
-            selected_profile_id: "turkey_default".to_string(),
-            dns_preset_id: "yandex".to_string(),
+            selected_profile_id: if is_global {
+                "global_default".to_string()
+            } else {
+                "turkey_default".to_string()
+            },
+            dns_preset_id: if is_global {
+                "cloudflare".to_string()
+            } else {
+                "yandex".to_string()
+            },
             custom_dns: CustomDnsConfig::default(),
             force_dns_redir: None,
             run_mode: "instant".to_string(),
             minimize_to_tray: true,
             test_url: "https://discord.com".to_string(),
             theme: "dark".to_string(),
+            language: default_language(),
             auto_check_updates: true,
             blacklist_enabled: false,
             blacklist_domains: Vec::new(),
@@ -210,6 +230,10 @@ pub struct AppStatus {
     pub hotkey_registered: bool,
     pub hotkey_shortcut: String,
     pub hotkey_error: Option<String>,
+    #[serde(default)]
+    pub is_store_build: bool,
+    #[serde(default)]
+    pub edition: String, // "turkey" | "global"
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -406,4 +430,35 @@ pub struct RecoveryStepResult {
 pub struct EmergencyRecoveryReport {
     pub all_ok: bool,
     pub steps: Vec<RecoveryStepResult>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DnsBenchmarkEntry {
+    pub id: String,
+    pub name: String,
+    pub ip: String,
+    pub port: u16,
+    pub secondary_ip: String,
+    pub latency_ms: Option<u64>,
+    pub reachable: bool,
+    pub builtin_preset_id: Option<String>,
+    pub doh_provider_id: Option<String>,
+    pub note: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IspDetectionResult {
+    pub isp: String,
+    pub org: String,
+    pub asn: String,
+    pub country_code: String,
+    pub country: String,
+    pub matched_key: String,
+    pub recommended_profile_id: String,
+    pub recommended_profile_name: String,
+    pub backup_profile_id: Option<String>,
+    pub reason_tr: String,
+    pub reason_en: String,
 }

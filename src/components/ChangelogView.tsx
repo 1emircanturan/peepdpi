@@ -21,6 +21,7 @@ import {
   GITHUB_RELEASES_URL,
   GITHUB_REPO_SLUG,
 } from "../changelog";
+import { useI18n } from "../i18n";
 import type {
   GithubRelease,
   UpdateCheckResult,
@@ -35,6 +36,7 @@ interface ChangelogViewProps {
   checkingUpdate: boolean;
   downloadingUpdate: boolean;
   downloadProgress: UpdateDownloadProgress | null;
+  isStoreBuild?: boolean;
   onRefreshReleases: () => void;
   onCheckUpdates: () => void;
   onInstallUpdate: (
@@ -201,11 +203,13 @@ export function ChangelogView({
   checkingUpdate,
   downloadingUpdate,
   downloadProgress,
+  isStoreBuild = false,
   onRefreshReleases,
   onCheckUpdates,
   onInstallUpdate,
   onOpenExternal,
 }: ChangelogViewProps) {
+  const { tr } = useI18n();
   const displayList = releases.length > 0 ? releases : FALLBACK_RELEASES;
   const usingFallback = releases.length === 0 && Boolean(releasesError);
 
@@ -258,31 +262,35 @@ export function ChangelogView({
         <div>
           <div className="flex items-center gap-2">
             <h2 className="text-lg font-semibold text-zinc-950 dark:text-white tracking-tight">
-              Sürümler &amp; Değişiklik Günlüğü
+              {tr("Sürümler & Değişiklik Günlüğü", "Releases & Changelog")}
             </h2>
             <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-md bg-zinc-950 text-white dark:bg-white dark:text-black">
               v{APP_VERSION}
             </span>
           </div>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            En güncel sürüm öne çıkarılır; eski sürümlerin detaylarını ve
-            dosyalarını tıklayarak açabilirsiniz.
+            {tr(
+              "En güncel sürüm öne çıkarılır; eski sürümlerin detaylarını ve dosyalarını tıklayarak açabilirsiniz.",
+              "The latest release is highlighted; click older releases to expand their details."
+            )}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={onCheckUpdates}
-            disabled={checkingUpdate || downloadingUpdate}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-          >
-            {checkingUpdate ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Download className="w-3.5 h-3.5" />
-            )}
-            Güncellemeleri Denetle
-          </button>
+          {!isStoreBuild && (
+            <button
+              onClick={onCheckUpdates}
+              disabled={checkingUpdate || downloadingUpdate}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {checkingUpdate ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Download className="w-3.5 h-3.5" />
+              )}
+              {tr("Güncellemeleri Denetle", "Check for Updates")}
+            </button>
+          )}
           <button
             onClick={onRefreshReleases}
             disabled={releasesLoading}
@@ -291,21 +299,39 @@ export function ChangelogView({
             <RefreshCw
               className={`w-3.5 h-3.5 ${releasesLoading ? "animate-spin" : ""}`}
             />
-            Yenile
+            {tr("Yenile", "Refresh")}
           </button>
           {displayList.length > 1 && (
             <button
               onClick={toggleAll}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-zinc-100 dark:bg-[#0f0f11] dark:hover:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 text-xs font-medium transition-colors cursor-pointer"
             >
-              {allExpanded ? "Geçmişi Daralt" : "Tümünü Aç"}
+              {allExpanded
+                ? tr("Geçmişi Daralt", "Collapse History")
+                : tr("Tümünü Aç", "Expand All")}
             </button>
           )}
         </div>
       </div>
 
       {/* Live Update Banner */}
-      {updateCheck && (
+      {isStoreBuild ? (
+        <div className="rounded-2xl p-4 border bg-white dark:bg-[#0f0f11] border-zinc-200 dark:border-zinc-800 flex items-center gap-3">
+          <CheckCircle2 className="w-5 h-5 text-zinc-900 dark:text-white shrink-0" />
+          <div className="min-w-0">
+            <div className="text-xs font-bold text-zinc-950 dark:text-white">
+              {tr("Microsoft Store Sürümü", "Microsoft Store Edition")} (v{APP_VERSION})
+            </div>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+              {tr(
+                "Yeni sürümler Microsoft Store üzerinden otomatik olarak dağıtılır.",
+                "Updates are delivered automatically through the Microsoft Store."
+              )}
+            </p>
+          </div>
+        </div>
+      ) : (
+        updateCheck && (
         <div
           className={`rounded-2xl p-4 border ${
             updateCheck.updateAvailable
@@ -413,6 +439,7 @@ export function ChangelogView({
             </div>
           )}
         </div>
+        )
       )}
 
       {/* Offline Fallback Notice */}
@@ -560,7 +587,7 @@ export function ChangelogView({
                     {/* Action Bar (Website-style clean buttons) */}
                     <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        {!isCurrent && setupAsset && (
+                        {!isStoreBuild && !isCurrent && setupAsset && (
                           <button
                             onClick={() =>
                               onInstallUpdate(
@@ -576,7 +603,7 @@ export function ChangelogView({
                             Kur ve Yeniden Başlat ({formatBytes(setupAsset.size)})
                           </button>
                         )}
-                        {setupAsset && isCurrent && (
+                        {!isStoreBuild && setupAsset && isCurrent && (
                           <button
                             onClick={() =>
                               onOpenExternal(setupAsset.downloadUrl)
@@ -587,7 +614,7 @@ export function ChangelogView({
                             Kurulum (.exe · {formatBytes(setupAsset.size)})
                           </button>
                         )}
-                        {portableAsset && (
+                        {!isStoreBuild && portableAsset && (
                           <button
                             onClick={() =>
                               onOpenExternal(portableAsset.downloadUrl)

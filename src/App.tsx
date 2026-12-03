@@ -12,6 +12,8 @@ import { ProfilesView } from "./components/ProfilesView";
 import { SettingsView } from "./components/SettingsView";
 import { Sidebar } from "./components/Sidebar";
 import { Titlebar } from "./components/Titlebar";
+import { IS_GLOBAL_EDITION } from "./changelog";
+import { LanguageProvider, localizeProfile, resolveLanguage } from "./i18n";
 import type {
   AppSettings,
   AppStatus,
@@ -19,10 +21,13 @@ import type {
   CustomProfile,
   DefenderExclusionStatus,
   DiagnosticsReport,
+  DnsBenchmarkEntry,
   DnsPreset,
   DohStatus,
   EmergencyRecoveryReport,
   GithubRelease,
+  IspDetectionResult,
+  LanguageMode,
   LogEntry,
   NetworkAdapterInfo,
   Profile,
@@ -34,8 +39,8 @@ import type {
 } from "./types";
 
 const DEFAULT_SETTINGS: AppSettings = {
-  selectedProfileId: "turkey_default",
-  dnsPresetId: "yandex",
+  selectedProfileId: IS_GLOBAL_EDITION ? "global_default" : "turkey_default",
+  dnsPresetId: IS_GLOBAL_EDITION ? "cloudflare" : "yandex",
   customDns: {
     ipv4: "77.88.8.8",
     ipv4Port: 1253,
@@ -47,6 +52,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   minimizeToTray: true,
   testUrl: "https://discord.com",
   theme: "dark",
+  language: IS_GLOBAL_EDITION ? "en" : "system",
   autoCheckUpdates: true,
   blacklistEnabled: false,
   blacklistDomains: [],
@@ -75,6 +81,12 @@ function mergeSettings(raw: Partial<AppSettings>): AppSettings {
     ...DEFAULT_SETTINGS,
     ...raw,
     theme: (raw.theme as ThemeMode) || "dark",
+    language:
+      raw.language === "tr" || raw.language === "en" || raw.language === "system"
+        ? (raw.language as LanguageMode)
+        : IS_GLOBAL_EDITION
+        ? "en"
+        : "system",
     autoCheckUpdates:
       typeof raw.autoCheckUpdates === "boolean" ? raw.autoCheckUpdates : true,
     blacklistEnabled: Boolean(raw.blacklistEnabled),
@@ -135,6 +147,12 @@ export default function App() {
   const [adapters, setAdapters] = useState<NetworkAdapterInfo[]>([]);
   const [adaptersLoading, setAdaptersLoading] = useState(false);
   const [dohStatus, setDohStatus] = useState<DohStatus | null>(null);
+  const [dnsBenchResults, setDnsBenchResults] = useState<DnsBenchmarkEntry[]>(
+    []
+  );
+  const [dnsBenchLoading, setDnsBenchLoading] = useState(false);
+  const [ispResult, setIspResult] = useState<IspDetectionResult | null>(null);
+  const [detectingIsp, setDetectingIsp] = useState(false);
 
   const [diagnostics, setDiagnostics] = useState<DiagnosticsReport | null>(
     null
@@ -346,6 +364,7 @@ export default function App() {
 
     (async () => {
       let autoCheck = true;
+      let storeBuild = false;
       try {
         const [pList, dList, savedSettings, st, initialLogs] =
           await Promise.all([
@@ -360,6 +379,7 @@ export default function App() {
         const merged = mergeSettings(savedSettings);
         setSettings(merged);
         autoCheck = merged.autoCheckUpdates;
+        storeBuild = Boolean(st.isStoreBuild);
         if (!merged.onboardingCompleted) {
           setShowOnboarding(true);
         }
@@ -375,7 +395,7 @@ export default function App() {
       refreshDiagnostics();
       refreshAdapters();
       refreshReleases();
-      if (autoCheck) {
+      if (autoCheck && !storeBuild) {
         handleCheckUpdates(true);
       }
 
@@ -727,6 +747,40 @@ export default function App() {
     [refreshAdapters, showToast]
   );
 
+  const handleRunDnsBenchmark = useCallback(async () => {
+    setDnsBenchLoading(true);
+    try {
+      const results = await api.runDnsBenchmark();
+      setDnsBenchResults(results);
+      const best = results.find((r) => r.reachable);
+      if (best) {
+        showToast(
+          "success",
+          `En hızlı DNS: ${best.name} (${best.latencyMs} ms)`
+        );
+      } else {
+        showToast("error", "DNS hız testi yanıt alamadı.");
+      }
+    } catch (e) {
+      showToast("error", String(e));
+    } finally {
+      setDnsBenchLoading(false);
+    }
+  }, [showToast]);
+
+  const handleDetectIsp = useCallback(async () => {
+    setDetectingIsp(true);
+    try {
+      const res = await api.detectIsp();
+      setIspResult(res);
+      showToast("success", `İSS: ${res.isp} → ${res.recommendedProfileName}`);
+    } catch (e) {
+      showToast("error", String(e));
+    } finally {
+      setDetectingIsp(false);
+    }
+  }, [showToast]);
+
   const handleToggleDefenderExclusion = useCallback(
     async (add: boolean) => {
       setDefenderBusy(true);
@@ -912,16 +966,30 @@ export default function App() {
     return diagnostics.checks.some((c) => c.status !== "ok");
   }, [diagnostics]);
 
-  const updateAvailable = Boolean(updateCheck?.updateAvailable);
+  const updateAvailable =
+    !status?.isStoreBuild && Boolean(updateCheck?.updateAvailable);
+
+  const resolvedLang = resolveLanguage(
+    settings.language,
+    status?.edition || (IS_GLOBAL_EDITION ? "global" : "turkey")
+  );
 
   const activeProfileLabel = useMemo(() => {
     const id = status?.activeProfileId ?? settings.selectedProfileId;
-    return profiles.find((p) => p.id === id)?.shortLabel;
-  }, [profiles, settings.selectedProfileId, status?.activeProfileId]);
+    const found = profiles.find((p) => p.id === id);
+    return found ? localizeProfile(found, resolvedLang).shortLabel : undefined;
+  }, [profiles, resolvedLang, settings.selectedProfileId, status?.activeProfileId]);
 
   return (
+    <LanguageProvider lang={resolvedLang}>
     <div className="h-screen w-screen flex flex-col bg-[#f6f6f7] dark:bg-[#050505] text-zinc-950 dark:text-zinc-100 overflow-hidden transition-colors border border-zinc-200 dark:border-zinc-800/80">
-      <Titlebar status={status} activeProfileLabel={activeProfileLabel} />
+      <Titlebar
+        status={status}
+        activeProfileLabel={activeProfileLabel}
+        onQuickToggleLanguage={(language) =>
+          handleUpdateSettings({ ...settings, language })
+        }
+      />
 
       <div className="flex-1 flex min-h-0 overflow-hidden">
         <Sidebar
@@ -994,12 +1062,16 @@ export default function App() {
               busy={busy}
               probeResult={probeResult}
               probing={probing}
+              ispResult={ispResult}
+              detectingIsp={detectingIsp}
               onChangeMode={(runMode) =>
                 handleUpdateSettings({ ...settings, runMode })
               }
               onSelectProfile={(selectedProfileId) =>
                 handleUpdateSettings({ ...settings, selectedProfileId })
               }
+              onApplyAndConnect={handleApplyAndConnect}
+              onDetectIsp={handleDetectIsp}
               onToggleConnect={handleToggleConnect}
               onInstallService={handleInstallService}
               onStartService={handleStartService}
@@ -1045,7 +1117,19 @@ export default function App() {
               dohStatus={dohStatus}
               loading={adaptersLoading}
               isAdmin={Boolean(status?.isAdmin)}
+              dnsBenchResults={dnsBenchResults}
+              dnsBenchLoading={dnsBenchLoading}
               onRefresh={refreshAdapters}
+              onRunDnsBenchmark={handleRunDnsBenchmark}
+              onSelectBuiltinDnsPreset={(dnsPresetId) => {
+                handleUpdateSettings({ ...settings, dnsPresetId });
+                showToast(
+                  "success",
+                  resolvedLang === "en"
+                    ? `Built-in DNS preset updated (${dnsPresetId}).`
+                    : `Dahili DNS sunucusu güncellendi (${dnsPresetId}).`
+                );
+              }}
               onApplyDns={handleApplyAdapterDns}
               onResetDhcp={handleResetAdapterDns}
               onFlushDns={handleFlushDns}
@@ -1083,6 +1167,7 @@ export default function App() {
               checkingUpdate={checkingUpdate}
               downloadingUpdate={downloadingUpdate}
               downloadProgress={downloadProgress}
+              isStoreBuild={Boolean(status?.isStoreBuild)}
               onRefreshReleases={refreshReleases}
               onCheckUpdates={() => handleCheckUpdates(false)}
               onInstallUpdate={handleInstallUpdate}
@@ -1160,5 +1245,6 @@ export default function App() {
         </main>
       </div>
     </div>
+    </LanguageProvider>
   );
 }

@@ -2,7 +2,7 @@
 
 ## Antivirüs / Windows Defender Uyarısı Alıyorum
 `WinDivert.dll` ve `WinDivert64.sys` çekirdek seviyesinde ağ paketlerini işlediği için bazı antivirüsler bunu yanlış pozitif (false positive) olarak işaretleyebilir.
-- Dosyaların resmi olduğunu doğrulamak için [Releases](https://github.com/1emircanturan/peepdpi/releases/latest) sayfasındaki `SHA256SUMS.txt` ile hash karşılaştırması yapabilirsiniz.
+- Dosyaların resmi olduğunu doğrulamak için [Releases](https://github.com/peepDPI/peepDPI-Turkey/releases/latest) sayfasındaki `SHA256SUMS.txt` ile hash karşılaştırması yapabilirsiniz.
 - **Windows Defender Dışlama Yardımcısı:** **Tanı & Loglar** sekmesindeki **Windows Defender Dışlama Yardımcısı** kartı, `peepDPI` çekirdek klasörünün dışlama durumunu gösterir ve açık onayınızla tek tıkla dışlama ekleyip kaldırmanızı sağlar.
 - Üçüncü parti antivirüs kullanıyorsanız `C:\Program Files\peepDPI` ve servis kullanıyorsanız `C:\ProgramData\peepDPI` klasörünü istisnalara ekleyebilirsiniz.
 

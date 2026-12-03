@@ -93,8 +93,8 @@ jobs:
                     'Bu depoda **yalnızca peepDPI masaüstü uygulaması içindeki "Hata Bildir" menüsünden** oluşturulan hata raporları kabul edilmektedir.',
                     '',
                     '- Hata bildirmek için **peepDPI → Hata Bildir** menüsünü kullanın.',
-                    '- Güvenlik açıkları için lütfen [Özel Güvenlik Bildirimi](https://github.com/1emircanturan/peepdpi/security/advisories/new) kanalını kullanın.',
-                    '- Sorun giderme ve kullanım rehberi için [peepDPI Wiki](https://github.com/1emircanturan/peepdpi/wiki) sayfasını inceleyin.',
+                    '- Güvenlik açıkları için lütfen [Özel Güvenlik Bildirimi](https://github.com/peepDPI/peepDPI-Turkey/security/advisories/new) kanalını kullanın.',
+                    '- Sorun giderme ve kullanım rehberi için [peepDPI Wiki](https://github.com/peepDPI/peepDPI-Turkey/wiki) sayfasını inceleyin.',
                   ].join('\n'),
                 });
 

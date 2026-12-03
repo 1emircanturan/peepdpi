@@ -1,6 +1,7 @@
 use crate::models::{
     ConnectionProbeResult, DefenderExclusionStatus, DiagnosticCheck, DiagnosticsReport,
-    DohProviderInfo, DohServerEntry, DohStatus, NetworkAdapterInfo, ServiceStatus,
+    DnsBenchmarkEntry, DohProviderInfo, DohServerEntry, DohStatus, IspDetectionResult,
+    NetworkAdapterInfo, ServiceStatus,
 };
 use chrono::Local;
 use std::fs;
@@ -1268,4 +1269,520 @@ pub fn detect_primary_route_ipv4() -> Option<String> {
         }
     }
     None
+}
+
+/// Builds a minimal RFC 1035 standard UDP DNS A-record query packet.
+pub fn build_dns_query_packet(tx_id: u16, domain: &str) -> Vec<u8> {
+    let mut pkt = Vec::with_capacity(64);
+    pkt.extend_from_slice(&tx_id.to_be_bytes());
+    pkt.extend_from_slice(&0x0100u16.to_be_bytes()); // Standard query, RD=1
+    pkt.extend_from_slice(&1u16.to_be_bytes()); // QDCOUNT=1
+    pkt.extend_from_slice(&0u16.to_be_bytes()); // ANCOUNT=0
+    pkt.extend_from_slice(&0u16.to_be_bytes()); // NSCOUNT=0
+    pkt.extend_from_slice(&0u16.to_be_bytes()); // ARCOUNT=0
+    for label in domain.trim_matches('.').split('.') {
+        let bytes = label.as_bytes();
+        if bytes.is_empty() || bytes.len() > 63 {
+            continue;
+        }
+        pkt.push(bytes.len() as u8);
+        pkt.extend_from_slice(bytes);
+    }
+    pkt.push(0); // Root label
+    pkt.extend_from_slice(&1u16.to_be_bytes()); // QTYPE=A
+    pkt.extend_from_slice(&1u16.to_be_bytes()); // QCLASS=IN
+    pkt
+}
+
+pub fn is_valid_dns_response(tx_id: u16, buf: &[u8]) -> bool {
+    if buf.len() < 12 {
+        return false;
+    }
+    let resp_id = u16::from_be_bytes([buf[0], buf[1]]);
+    let is_response = (buf[2] & 0x80) != 0;
+    resp_id == tx_id && is_response
+}
+
+fn measure_single_dns_udp(ip: &str, port: u16, tx_base: u16) -> Option<u64> {
+    use std::net::UdpSocket;
+
+    let addr = format!("{ip}:{port}");
+    let mut samples: Vec<u64> = Vec::with_capacity(3);
+
+    for attempt in 0..3u16 {
+        let sock = match UdpSocket::bind("0.0.0.0:0") {
+            Ok(s) => s,
+            Err(_) => continue,
+        };
+        let _ = sock.set_read_timeout(Some(Duration::from_millis(1100)));
+        let _ = sock.set_write_timeout(Some(Duration::from_millis(800)));
+
+        let tx_id = tx_base.wrapping_add(attempt);
+        let query = build_dns_query_packet(tx_id, "example.com");
+        let start = Instant::now();
+        if sock.send_to(&query, &addr).is_err() {
+            continue;
+        }
+        let mut resp = [0u8; 512];
+        if let Ok((n, _)) = sock.recv_from(&mut resp) {
+            if is_valid_dns_response(tx_id, &resp[..n]) {
+                let ms = start.elapsed().as_millis().max(1) as u64;
+                samples.push(ms);
+            }
+        }
+    }
+
+    if samples.is_empty() {
+        None
+    } else {
+        samples.sort_unstable();
+        Some(samples[samples.len() / 2])
+    }
+}
+
+/// Benchmarks major public DNS resolvers concurrently via lightweight UDP queries
+/// and sorts results fastest-first.
+pub async fn run_dns_benchmark() -> Vec<DnsBenchmarkEntry> {
+    struct TargetSpec {
+        id: &'static str,
+        name: &'static str,
+        ip: &'static str,
+        port: u16,
+        secondary_ip: &'static str,
+        builtin_preset_id: Option<&'static str>,
+        doh_provider_id: Option<&'static str>,
+        note: &'static str,
+        tx_base: u16,
+    }
+
+    const SPECS: &[TargetSpec] = &[
+        TargetSpec {
+            id: "cloudflare",
+            name: "Cloudflare DNS",
+            ip: "1.1.1.1",
+            port: 53,
+            secondary_ip: "1.0.0.1",
+            builtin_preset_id: Some("cloudflare"),
+            doh_provider_id: Some("cloudflare"),
+            note: "Global low-latency + DoH",
+            tx_base: 0x4100,
+        },
+        TargetSpec {
+            id: "yandex_dpi",
+            name: "Yandex DNS (Port 1253)",
+            ip: "77.88.8.8",
+            port: 1253,
+            secondary_ip: "77.88.8.1",
+            builtin_preset_id: Some("yandex"),
+            doh_provider_id: None,
+            note: "Alt-port 1253 (ISP DNS bypass)",
+            tx_base: 0x4200,
+        },
+        TargetSpec {
+            id: "yandex_53",
+            name: "Yandex DNS (Port 53)",
+            ip: "77.88.8.8",
+            port: 53,
+            secondary_ip: "77.88.8.1",
+            builtin_preset_id: None,
+            doh_provider_id: None,
+            note: "Standard port 53",
+            tx_base: 0x4300,
+        },
+        TargetSpec {
+            id: "google",
+            name: "Google Public DNS",
+            ip: "8.8.8.8",
+            port: 53,
+            secondary_ip: "8.8.4.4",
+            builtin_preset_id: Some("google"),
+            doh_provider_id: Some("google"),
+            note: "Reliable global + DoH",
+            tx_base: 0x4400,
+        },
+        TargetSpec {
+            id: "adguard",
+            name: "AdGuard DNS",
+            ip: "94.140.14.14",
+            port: 53,
+            secondary_ip: "94.140.15.15",
+            builtin_preset_id: Some("adguard"),
+            doh_provider_id: Some("adguard"),
+            note: "Ad/tracker blocking + DoH",
+            tx_base: 0x4500,
+        },
+        TargetSpec {
+            id: "quad9",
+            name: "Quad9 DNS",
+            ip: "9.9.9.9",
+            port: 53,
+            secondary_ip: "149.112.112.112",
+            builtin_preset_id: None,
+            doh_provider_id: Some("quad9"),
+            note: "Security filtering + DoH",
+            tx_base: 0x4600,
+        },
+    ];
+
+    let mut handles = Vec::with_capacity(SPECS.len());
+    for spec in SPECS {
+        let id = spec.id.to_string();
+        let name = spec.name.to_string();
+        let ip = spec.ip.to_string();
+        let port = spec.port;
+        let secondary_ip = spec.secondary_ip.to_string();
+        let builtin_preset_id = spec.builtin_preset_id.map(str::to_string);
+        let doh_provider_id = spec.doh_provider_id.map(str::to_string);
+        let note = spec.note.to_string();
+        let tx_base = spec.tx_base;
+
+        handles.push(tokio::task::spawn_blocking(move || {
+            let latency_ms = measure_single_dns_udp(&ip, port, tx_base);
+            DnsBenchmarkEntry {
+                id,
+                name,
+                ip,
+                port,
+                secondary_ip,
+                reachable: latency_ms.is_some(),
+                latency_ms,
+                builtin_preset_id,
+                doh_provider_id,
+                note,
+            }
+        }));
+    }
+
+    let mut results = Vec::with_capacity(handles.len());
+    for h in handles {
+        if let Ok(entry) = h.await {
+            results.push(entry);
+        }
+    }
+
+    results.sort_by(|a, b| match (a.latency_ms, b.latency_ms) {
+        (Some(la), Some(lb)) => la.cmp(&lb),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => a.name.cmp(&b.name),
+    });
+    results
+}
+
+/// Pure classifier mapping ISP / Organization strings to the optimal recommended profile.
+pub fn classify_isp_recommendation(
+    isp: &str,
+    org: &str,
+    asn: &str,
+    country_code: &str,
+    country: &str,
+    is_global_edition: bool,
+) -> IspDetectionResult {
+    let combined = format!("{} {}", isp, org).to_lowercase();
+
+    if is_global_edition {
+        let (matched_key, rec_id, rec_name, backup, reason_tr, reason_en) =
+            if combined.contains("superonline") || combined.contains("turkcell") {
+                (
+                    "superonline",
+                    "global_balanced",
+                    "Balanced Mode (-5 + Built-in DNS)",
+                    Some("global_default"),
+                    "Turkcell Superonline hattı algılandı. TTL içermeyen Dengeli Mod (-5 + Dahili DNS) en kararlı sonucu verir.",
+                    "Turkcell Superonline detected. Balanced Mode (-5 + Built-in DNS) without TTL offers the highest stability.",
+                )
+            } else if combined.contains("rostelecom")
+                || combined.contains("mts")
+                || combined.contains("beeline")
+                || combined.contains("megafon")
+            {
+                (
+                    "cis_isp",
+                    "global_wrong_checksum",
+                    "Fake Packet / Wrong Checksum (-9 --wrong-checksum)",
+                    Some("global_sni_frag"),
+                    "Katı durumlu DPI algılandı; Yanlış Sağlama Toplamı (-9 --wrong-checksum) veya SNI Parçalama önerilir.",
+                    "Strict stateful DPI ISP detected; Wrong Checksum (-9 --wrong-checksum) or SNI Fragmentation is recommended.",
+                )
+            } else {
+                (
+                    "global",
+                    "global_default",
+                    "Global Standard (-9 + Built-in DNS)",
+                    Some("global_sni_frag"),
+                    "Evrensel Global Standart (-9 + Dahili DNS) çoğu uluslararası İSS için en iyi başlangıç profilidir.",
+                    "Global Standard (-9 + Built-in DNS) is the recommended starting profile for most ISPs worldwide; try SNI Fragmentation if needed.",
+                )
+            };
+
+        return IspDetectionResult {
+            isp: isp.to_string(),
+            org: org.to_string(),
+            asn: asn.to_string(),
+            country_code: country_code.to_string(),
+            country: country.to_string(),
+            matched_key: matched_key.into(),
+            recommended_profile_id: rec_id.into(),
+            recommended_profile_name: rec_name.into(),
+            backup_profile_id: backup.map(str::to_string),
+            reason_tr: reason_tr.into(),
+            reason_en: reason_en.into(),
+        };
+    }
+
+    let (matched_key, rec_id, rec_name, backup, reason_tr, reason_en) =
+        if combined.contains("superonline") || combined.contains("turkcell") {
+            (
+                "superonline",
+                "superonline_alt4",
+                "Alternatif 4 — Superonline (TTL Yok + DNS)",
+                Some("superonline_alt3"),
+                "Turkcell Superonline hattında TTL 5 bazı siteleri yavaşlatabilir; TTL Yok + Dahili DNS (Alternatif 4) en kararlı ve hızlı başlangıçtır.",
+                "On Turkcell Superonline, TTL 5 can slow down some sites; Alternative 4 (No TTL + Built-in DNS) provides the most stable start.",
+            )
+        } else if combined.contains("turk telekom")
+            || combined.contains("türk telekom")
+            || combined.contains("ttnet")
+            || combined.contains("avea")
+        {
+            (
+                "turktelekom",
+                "turkey_default",
+                "Standart Türkiye (DNS Yönlendirmeli)",
+                Some("superonline_alt4"),
+                "Türk Telekom altyapısında Standart Türkiye (-5 --set-ttl 5 + Yandex Port 1253 DNS) en yüksek uyumluluğu sağlar.",
+                "On Türk Telekom infrastructure, Standard Turkey (-5 --set-ttl 5 + Yandex Port 1253 DNS) provides the highest compatibility.",
+            )
+        } else if combined.contains("turknet")
+            || combined.contains("turk.net")
+            || combined.contains("gigafiber")
+        {
+            (
+                "turknet",
+                "turkey_default",
+                "Standart Türkiye (DNS Yönlendirmeli)",
+                Some("superonline_alt4"),
+                "TurkNet hattında Standart Türkiye veya Windows 11 Şifreli DNS (DoH) ile en düşük gecikmeyi elde edebilirsiniz.",
+                "On TurkNet, Standard Turkey or Windows 11 native DoH delivers the lowest latency.",
+            )
+        } else if combined.contains("vodafone") {
+            (
+                "vodafone",
+                "turkey_default",
+                "Standart Türkiye (DNS Yönlendirmeli)",
+                Some("superonline_alt4"),
+                "Vodafone Net hattında Standart Türkiye ile başlayın; fiber altyapısı Superonline üzerinden geliyorsa Alternatif 4'ü deneyin.",
+                "Start with Standard Turkey on Vodafone Net; if your fiber runs over Superonline infrastructure, try Alternative 4.",
+            )
+        } else if combined.contains("turksat")
+            || combined.contains("türksat")
+            || combined.contains("kablonet")
+        {
+            (
+                "kablonet",
+                "turkey_default",
+                "Standart Türkiye (DNS Yönlendirmeli)",
+                Some("superonline_alt3"),
+                "Türksat Kablonet bağlantılarında Standart Türkiye veya Alternatif 3 (TTL 3 + Dahili DNS) yüksek başarı verir.",
+                "On Türksat Kablonet, Standard Turkey or Alternative 3 (TTL 3 + Built-in DNS) gives strong results.",
+            )
+        } else if combined.contains("netspeed")
+            || combined.contains("millenicom")
+            || combined.contains("comnet")
+            || combined.contains("gibirnet")
+            || combined.contains("fixnet")
+        {
+            (
+                "alt_tr_isp",
+                "turkey_default",
+                "Standart Türkiye (DNS Yönlendirmeli)",
+                Some("superonline_alt4"),
+                "Alternatif Türkiye İSS altyapısı algılandı; Standart Türkiye profili önerilir.",
+                "Turkish ISP infrastructure detected; Standard Turkey profile is recommended.",
+            )
+        } else {
+            (
+                "other",
+                "turkey_default",
+                "Standart Türkiye (DNS Yönlendirmeli)",
+                Some("superonline_alt5"),
+                "Standart Türkiye profili önerilir; en hızlı çalışan profili doğrulamak için Otomatik Test'i kullanabilirsiniz.",
+                "Standard Turkey profile is recommended; run Smart Auto-Test to benchmark all profiles on your ISP.",
+            )
+        };
+
+    IspDetectionResult {
+        isp: isp.to_string(),
+        org: org.to_string(),
+        asn: asn.to_string(),
+        country_code: country_code.to_string(),
+        country: country.to_string(),
+        matched_key: matched_key.into(),
+        recommended_profile_id: rec_id.into(),
+        recommended_profile_name: rec_name.into(),
+        backup_profile_id: backup.map(str::to_string),
+        reason_tr: reason_tr.into(),
+        reason_en: reason_en.into(),
+    }
+}
+
+/// Strictly on-demand ISP lookup (zero background telemetry; invoked only when
+/// the user explicitly clicks "Detect My ISP"). Never logs or returns user IP.
+pub async fn detect_isp_and_recommend() -> Result<IspDetectionResult, String> {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(7))
+        .connect_timeout(Duration::from_secs(5))
+        .user_agent("peepDPI/1.0.7")
+        .build()
+        .map_err(|e| format!("HTTP istemcisi başlatılamadı: {e}"))?;
+
+    let is_global = cfg!(feature = "global");
+
+    // Primary: ipwho.is
+    if let Ok(resp) = client.get("https://ipwho.is/").send().await {
+        if resp.status().is_success() {
+            if let Ok(body) = resp.text().await {
+                if let Ok(v) = serde_json::from_str::<serde_json::Value>(&body) {
+                    if v.get("success").and_then(|s| s.as_bool()).unwrap_or(true) {
+                        let conn = v.get("connection");
+                        let isp = conn
+                            .and_then(|c| c.get("isp"))
+                            .and_then(|s| s.as_str())
+                            .unwrap_or("")
+                            .trim()
+                            .to_string();
+                        let org = conn
+                            .and_then(|c| c.get("org"))
+                            .and_then(|s| s.as_str())
+                            .unwrap_or("")
+                            .trim()
+                            .to_string();
+                        let asn = conn
+                            .and_then(|c| c.get("asn"))
+                            .and_then(|a| a.as_u64())
+                            .map(|n| format!("AS{n}"))
+                            .unwrap_or_default();
+                        let cc = v
+                            .get("country_code")
+                            .and_then(|s| s.as_str())
+                            .unwrap_or("")
+                            .to_string();
+                        let country = v
+                            .get("country")
+                            .and_then(|s| s.as_str())
+                            .unwrap_or("")
+                            .to_string();
+                        if !isp.is_empty() || !org.is_empty() {
+                            let display_isp = if isp.is_empty() { org.clone() } else { isp };
+                            return Ok(classify_isp_recommendation(
+                                &display_isp,
+                                &org,
+                                &asn,
+                                &cc,
+                                &country,
+                                is_global,
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Fallback: ipapi.co
+    let resp = client
+        .get("https://ipapi.co/json/")
+        .send()
+        .await
+        .map_err(|e| format!("İSS bilgisi sorgulanamadı (ağ bağlantınızı kontrol edin): {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("İSS sorgu servisi yanıt vermedi (HTTP {}).", resp.status().as_u16()));
+    }
+    let body = resp
+        .text()
+        .await
+        .map_err(|e| format!("İSS yanıtı okunamadı: {e}"))?;
+    let v: serde_json::Value = serde_json::from_str(&body)
+        .map_err(|e| format!("İSS yanıtı çözümlenemedi: {e}"))?;
+
+    let org = v
+        .get("org")
+        .and_then(|s| s.as_str())
+        .unwrap_or("Bilinmeyen İSS")
+        .trim()
+        .to_string();
+    let asn = v
+        .get("asn")
+        .and_then(|s| s.as_str())
+        .unwrap_or("")
+        .to_string();
+    let cc = v
+        .get("country_code")
+        .and_then(|s| s.as_str())
+        .unwrap_or("")
+        .to_string();
+    let country = v
+        .get("country_name")
+        .and_then(|s| s.as_str())
+        .unwrap_or("")
+        .to_string();
+
+    Ok(classify_isp_recommendation(
+        &org, &org, &asn, &cc, &country, is_global,
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_dns_query_packet_encoding_and_validation() {
+        let pkt = build_dns_query_packet(0xABCD, "example.com");
+        assert!(pkt.len() > 20);
+        assert_eq!(&pkt[0..2], &[0xAB, 0xCD]);
+        assert!(!is_valid_dns_response(0xABCD, &pkt)); // QR bit is 0 (query)
+        let mut fake_resp = pkt.clone();
+        fake_resp[2] |= 0x80; // Set QR=1
+        assert!(is_valid_dns_response(0xABCD, &fake_resp));
+        assert!(!is_valid_dns_response(0x1234, &fake_resp));
+    }
+
+    #[test]
+    fn test_isp_recommendation_superonline_and_turktelekom() {
+        let so = classify_isp_recommendation(
+            "Superonline Iletisim Hizmetleri A.S.",
+            "Turkcell Superonline",
+            "AS34984",
+            "TR",
+            "Turkey",
+            false,
+        );
+        assert_eq!(so.matched_key, "superonline");
+        assert_eq!(so.recommended_profile_id, "superonline_alt4");
+
+        let tt = classify_isp_recommendation(
+            "Turk Telekomunikasyon Anonim Sirketi",
+            "TTNET",
+            "AS9121",
+            "TR",
+            "Turkey",
+            false,
+        );
+        assert_eq!(tt.matched_key, "turktelekom");
+        assert_eq!(tt.recommended_profile_id, "turkey_default");
+    }
+
+    #[test]
+    fn test_isp_recommendation_global_edition() {
+        let g = classify_isp_recommendation(
+            "Comcast Cable Communications",
+            "Comcast",
+            "AS7922",
+            "US",
+            "United States",
+            true,
+        );
+        assert_eq!(g.recommended_profile_id, "global_default");
+    }
 }

@@ -20,7 +20,15 @@ Varsayılan durumda DPI atlatma tüm HTTP/HTTPS trafiğine uygulanır. Banka sit
 
 ---
 
-## 3. Windows Adaptör DNS & Şifreli DNS (DoH) Değiştirici
+## 3. DNS Hız Testi (DNS Benchmark)
+
+Hangi DNS sunucusunun kendi İSS'nizde en düşük gecikmeyi verdiğini görmek için **Adaptör DNS → DNS Hız Testi** kartındaki **DNS Hız Testini Başlat** butonuna tıklayın:
+- Cloudflare (`1.1.1.1:53`), Yandex (`77.88.8.8:1253` ve `:53`), Google (`8.8.8.8:53`), AdGuard (`94.140.14.14:53`) ve Quad9 (`9.9.9.9:53`) sunucuları paralel ölçülür ve en hızlıdan yavaşa sıralanır.
+- Sonuç satırından tek tıkla **DoH Uygula**, **Adaptöre Uygula** veya **Dahili DNS Yap** aksiyonlarını kullanabilirsiniz.
+
+---
+
+## 4. Windows Adaptör DNS & Şifreli DNS (DoH) Değiştirici
 
 **Alternatif 1, 2 ve 6** gibi dahili DNS içermeyen profilleri kullanırken veya DNS sorgularınızı şifrelemek için sol menüdeki **Adaptör DNS** sekmesini kullanın:
 
