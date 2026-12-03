@@ -6,6 +6,7 @@ import type {
   DohStatus,
   EmergencyRecoveryReport,
   LanguageMode,
+  LogEntry,
   Profile,
 } from "./types";
 
@@ -282,6 +283,7 @@ export function localizeDohStatus(
   if (!doh || lang === "tr") return doh;
   const tagMap: Record<string, string> = {
     "En Hızlı": "Fastest",
+    "Kararlı": "Stable",
     "Güvenilir": "Reliable",
     "Reklam Engelli": "Ad-Blocking",
     "Güvenlik": "Security",
@@ -335,7 +337,6 @@ export function localizeDiagnostics(
                 summary: "Active (Admin)",
                 detail:
                   "Sufficient elevation for WinDivert driver, adapter DNS, and Windows Service management.",
-                actionHint: null,
               }
             : {
                 ...c,
@@ -343,69 +344,97 @@ export function localizeDiagnostics(
                 summary: "Missing (Standard User)",
                 detail:
                   "WinDivert packet capture and DNS configuration require Administrator privileges.",
-                actionHint: "Use 'Restart as Administrator' below.",
               };
         case "binaries":
           return c.status === "ok"
             ? {
                 ...c,
                 title: "Core Engine Binaries",
-                summary: "Verified",
-                detail:
-                  "goodbyedpi.exe, WinDivert.dll, and WinDivert64.sys verified.",
-                actionHint: null,
+                summary: "goodbyedpi.exe and WinDivert drivers verified",
+                detail: c.detail.replace(/^Konum:/, "Location:"),
               }
             : {
                 ...c,
                 title: "Core Engine Binaries",
                 summary: "Missing or Blocked",
                 detail:
-                  "Some required GoodbyeDPI or WinDivert files are missing or quarantined by antivirus.",
-                actionHint:
-                  "Add the engine folder to Defender exclusions and reinstall if needed.",
+                  "Some required GoodbyeDPI or WinDivert files are missing or quarantined by antivirus. Add the application folder to antivirus exclusions.",
               };
         case "kaspersky":
         case "antivirus":
           return c.status === "ok"
             ? {
                 ...c,
-                title: "Antivirus Compatibility",
-                summary: "No Conflicts",
-                detail:
-                  "No Kaspersky or known WinDivert-blocking security driver detected.",
-                actionHint: null,
+                title: "Antivirus & Kaspersky Compatibility",
+                summary: "No Kaspersky conflicts detected",
+                detail: c.detail
+                  .replace(
+                    "Kayıtlı üçüncü parti antivirüs tespit edilmedi",
+                    "No registered third-party antivirus detected"
+                  )
+                  .replace(
+                    "Tespit edilen güvenlik yazılımları:",
+                    "Detected security software:"
+                  )
+                  .replace(
+                    "Windows Defender false-positive uyarısı verirse uygulama klasörünü dışlamalara ekleyebilirsiniz.",
+                    "If Windows Defender raises a false positive, add the engine folder to exclusions."
+                  ),
               }
             : {
                 ...c,
-                title: "Antivirus Compatibility",
+                title: "Antivirus & Kaspersky Compatibility",
                 summary:
                   c.status === "error"
-                    ? "Kaspersky Detected"
+                    ? "Kaspersky Detected — may block GoodbyeDPI"
                     : "Third-Party Antivirus Detected",
                 detail:
                   c.status === "error"
-                    ? "Kaspersky can block WinDivert packet manipulation even when paused."
+                    ? "Kaspersky can block WinDivert packet manipulation even when disabled or excluded. Consider uninstalling Kaspersky and using Windows Defender."
                     : "Ensure the peepDPI engine directory is excluded if connections fail.",
-                actionHint:
-                  c.status === "error"
-                    ? "Uninstall Kaspersky or switch to Windows Defender."
-                    : "Add the engine path to your antivirus exclusion list.",
               };
         case "service":
-        case "windivert":
+        case "windivert": {
+          const summary =
+            c.status === "ok"
+              ? c.summary.includes("servisi aktif")
+                ? "GoodbyeDPI Windows Service is active"
+                : "No conflicting WinDivert drivers"
+              : c.summary.includes("Birden fazla")
+              ? c.summary.replace(
+                  /Birden fazla DPI süreci aktif/,
+                  "Multiple DPI processes active"
+                )
+              : "WinDivert driver is loaded in memory";
+          const detail = c.detail
+            .replace(/Çalışan süreçler:/g, "Running processes:")
+            .replace(
+              "Aynı anda birden fazla WinDivert uygulaması çalışması Discord ve tarayıcı bağlantılarını bozabilir.",
+              "Running multiple WinDivert apps simultaneously can disrupt browser and app connections."
+            )
+            .replace(/Servis yolu:/g, "Service path:")
+            .replace(/WinDivert sürücüsü:/g, "WinDivert driver:")
+            .replace(/\bAktif\b/g, "Active")
+            .replace(/\bBeklemede\b/g, "Standby")
+            .replace(/\bBilinmiyor\b/g, "Unknown")
+            .replace(
+              "Anlık mod çalışıyorsa bu normaldir. Eğer GoodbyeDPI kapalıyken sürücü takılı kaldıysa WinDivert servislerini temizleyebilirsiniz.",
+              "This is normal while Instant Mode is active. If GoodbyeDPI is stopped and the driver remains loaded, clean WinDivert services."
+            )
+            .replace(
+              "Sistem temiz; anlık mod veya Windows servisi sorunsuz başlatılabilir.",
+              "System is clean; Instant Mode or Windows Service can start cleanly."
+            );
           return {
             ...c,
             title:
               c.id === "service"
                 ? "Windows Service Status"
-                : "WinDivert Kernel Driver",
-            summary:
-              c.status === "ok"
-                ? "Healthy"
-                : c.status === "warn"
-                ? "Active / Attention"
-                : "Conflict",
+                : "WinDivert & Service Status",
+            summary,
+            detail,
           };
+        }
         default:
           return c;
       }
@@ -419,11 +448,14 @@ export function localizeRecoveryReport(
 ): EmergencyRecoveryReport | null {
   if (!report || lang === "tr") return report;
   const titles: Record<string, string> = {
-    instant: "Stop Instant Mode",
+    instant: "Instant DPI Process",
+    services: "Services & WinDivert Drivers",
     service: "Remove GoodbyeDPI Service",
     windivert: "Unload WinDivert Drivers",
-    doh: "Disable DoH Overrides",
+    doh: "Encrypted DNS (DoH) Overrides",
+    adapters: "Adapter DNS Settings (DHCP)",
     adapter_dns: "Reset Active Adapter DNS to DHCP",
+    flush: "Windows DNS Cache",
     flush_dns: "Flush Windows DNS Cache",
   };
   return {
@@ -432,10 +464,10 @@ export function localizeRecoveryReport(
       ...s,
       title: titles[s.id] ?? s.title,
       detail: s.ok
-        ? s.id === "flush_dns"
+        ? s.id === "flush" || s.id === "flush_dns"
           ? "Windows DNS resolver cache flushed."
-          : "Completed cleanly."
-        : s.detail,
+          : localizeLogMessage(s.detail, lang)
+        : localizeLogMessage(s.detail, lang),
     })),
   };
 }
@@ -455,7 +487,371 @@ export function localizeDetailText(
     .replace(/Zaman aşımı/g, "Timeout")
     .replace(/Bağlantı reddedildi/g, "Connection refused")
     .replace(/Bağlantı hatası/g, "Connection error")
-    .replace(/İptal edildi/g, "Cancelled");
+    .replace(/İptal edildi/g, "Cancelled")
+    .replace(/Sırada bekliyor/g, "Queued")
+    .replace(/Kullanıcı tarafından iptal edildi/g, "Cancelled by user")
+    .replace(/Profil başlatılıyor ve (\d+) hedef paralel test ediliyor\.\.\./g, "Starting profile and testing $1 target(s) in parallel...")
+    .replace(/Motor hemen kapandı \(kod: ([^)]+)\)/g, "Engine exited immediately (code: $1)")
+    .replace(/^Başlatılamadı:/g, "Failed to start:");
+}
+
+const LOG_SOURCE_EN: Record<string, string> = {
+  Sistem: "System",
+  Motor: "Engine",
+  Yetki: "Privilege",
+  Servis: "Service",
+  Watchdog: "Watchdog",
+  GoodbyeDPI: "GoodbyeDPI",
+  Kısayol: "Hotkey",
+  Ayarlar: "Settings",
+  Bildirim: "Notification",
+  Profil: "Profile",
+  Başlangıç: "Autostart",
+  "Bağlantı Testi": "Probe",
+  "Otomatik Test": "Auto Test",
+  "Adaptör DNS": "Adapter DNS",
+  DNS: "DNS",
+  "Şifreli DNS (DoH)": "Encrypted DNS (DoH)",
+  Defender: "Defender",
+  "Acil Kurtarma": "Recovery",
+  "DNS Testi": "DNS Bench",
+  "İSS Algılama": "ISP Advisor",
+  Güncelleme: "Updater",
+  "Hata Bildir": "Bug Report",
+  "Ağ İzleyici": "Net Monitor",
+  Tepsi: "Tray",
+  "Anlık Mod": "Instant Mode",
+};
+
+const EXACT_LOG_EN: Record<string, string> = {
+  "Anlık GoodbyeDPI süreci durduruldu.": "Instant GoodbyeDPI process stopped.",
+  "Anlık modu başlatmak için Yönetici yetkisi gereklidir.":
+    "Administrator privileges are required to start Instant Mode.",
+  "Çalışan GoodbyeDPI Windows servisi tespit edildi; çakışmayı önlemek için geçici olarak durduruluyor...":
+    "Running GoodbyeDPI Windows Service detected; stopping temporarily to prevent conflicts...",
+  "Global kısayol kapatıldı.": "Global hotkey disabled.",
+  "Uygulama ayarları kaydedildi.": "Application settings saved.",
+  "Test masaüstü bildirimi Windows bildirim merkezine gönderildi.":
+    "Test desktop notification sent to Windows Notification Center.",
+  "Test bildirimi gönderildi.": "Test notification sent.",
+  "Tüm uygulama ayarları fabrika varsayılanlarına sıfırlandı.":
+    "All application settings reset to factory defaults.",
+  "Özel profil silindi.": "Custom profile deleted.",
+  "Windows servisi kurmak için Yönetici yetkisi gereklidir.":
+    "Administrator privileges are required to install the Windows Service.",
+  "GoodbyeDPI Windows servisi başlatıldı (otomatik başlangıç aktif).":
+    "GoodbyeDPI Windows Service started (automatic startup enabled).",
+  "GoodbyeDPI servisi başlatıldı.": "GoodbyeDPI service started.",
+  "GoodbyeDPI servisi durduruldu.": "GoodbyeDPI service stopped.",
+  "GoodbyeDPI servisi zaten durdurulmuş.":
+    "GoodbyeDPI service is already stopped.",
+  "Windows başlangıcında tepside otomatik başlatma (UAC'siz) etkinleştirildi.":
+    "Automatic tray startup at Windows logon (UAC-free) enabled.",
+  "Windows başlangıcında otomatik başlatma kapatıldı.":
+    "Automatic startup at Windows logon disabled.",
+  "Test doğruluğu için aktif GoodbyeDPI servisi geçici olarak durduruluyor...":
+    "Stopping active GoodbyeDPI service temporarily for benchmark accuracy...",
+  "Otomatik profil testi tamamlandı.": "Auto profile benchmark completed.",
+  "Test iptal ediliyor, mevcut adımın bitmesi bekleniyor...":
+    "Cancelling benchmark, waiting for current step to finish...",
+  "Windows DNS önbelleği temizlendi.": "Windows DNS cache flushed.",
+  "Şifreli DNS (DoH) otomatik yükseltmesi kapatıldı.":
+    "Encrypted DNS (DoH) auto-upgrade disabled.",
+  "Tek tıkla Acil Ağ Kurtarma başlatıldı...":
+    "One-click Emergency Network Recovery started...",
+  "Acil Ağ Kurtarma tamamlandı: tüm servisler, WinDivert, adaptör DNS ve önbellek sıfırlandı.":
+    "Emergency Network Recovery completed: services, WinDivert, adapter DNS, and DNS cache reset.",
+  "Acil Ağ Kurtarma kısmen tamamlandı; ayrıntılar için kurtarma adımlarını inceleyin.":
+    "Emergency Network Recovery partially completed; inspect recovery steps for details.",
+  "Hiçbir DNS sunucusu UDP üzerinden yanıt vermedi.":
+    "No DNS server responded over UDP.",
+  "Kullanıcı isteğiyle İSS ve profil önerisi sorgulanıyor...":
+    "Querying ISP detection and profile recommendation on user request...",
+  "Hata raporu ön izleme için GitHub üzerinde açıldı (arka planda telemetri gönderilmedi).":
+    "Bug report opened on GitHub for preview (zero background telemetry sent).",
+  "Global kısayol ile Windows servisi durduruldu.":
+    "Windows Service stopped via global hotkey.",
+  "Global kısayol ile Windows servisi başlatıldı.":
+    "Windows Service started via global hotkey.",
+  "Global kısayol ile Anlık Mod durduruldu.":
+    "Instant Mode stopped via global hotkey.",
+  "Uygulama sistem tepsisine küçültüldü. Tamamen kapatmak için sağ tık > Durdur ve Çıkış.":
+    "Application minimized to system tray. Right-click tray icon > Stop & Quit to exit completely.",
+  "Çalışan goodbyedpi.exe süreci durduruldu.":
+    "Running goodbyedpi.exe process stopped.",
+  "Çalışan anlık süreç yoktu.": "No active instant process was running.",
+  "Servis ve WinDivert kayıtları temiz.":
+    "Service and WinDivert entries are clean.",
+  "Sıfırlanacak aktif ağ adaptörü bulunamadı.":
+    "No active network adapters found to reset.",
+  "Kısayol yalnızca bir ana tuş içerebilir.":
+    "Shortcut can only contain one main key.",
+};
+
+export function localizeLogSource(source: string, lang: ResolvedLang): string {
+  if (lang === "tr") return source;
+  return LOG_SOURCE_EN[source] ?? source;
+}
+
+export function localizeLogMessage(
+  message: string,
+  lang: ResolvedLang
+): string {
+  if (lang === "tr") return message;
+  const exact = EXACT_LOG_EN[message];
+  if (exact) return exact;
+
+  let m: RegExpMatchArray | null;
+
+  if (
+    (m = message.match(
+      /^peepDPI v(\S+) başlatıldı \(Mimari: ([^,]+), Yetki: (Yönetici|Standart Kullanıcı)\)\.$/
+    ))
+  ) {
+    const perm = m[3] === "Yönetici" ? "Administrator" : "Standard User";
+    return `peepDPI v${m[1]} started (Arch: ${m[2]}, Privileges: ${perm}).`;
+  }
+  if (
+    (m = message.match(
+      /^peepDPI v(\S+) güncellemesi tamamlandı ve uygulama otomatik olarak yeniden başlatıldı\.$/
+    ))
+  ) {
+    return `peepDPI v${m[1]} update completed and application restarted automatically.`;
+  }
+  if (
+    (m = message.match(
+      /^goodbyedpi\.exe süreci sonlandı \(çıkış kodu: (.+)\)\.$/
+    ))
+  ) {
+    const code = m[1] === "bilinmiyor" ? "unknown" : m[1];
+    return `goodbyedpi.exe process exited (exit code: ${code}).`;
+  }
+  if (
+    (m = message.match(
+      /^goodbyedpi\.exe hemen kapandı \(kod: ([^)]+)\)\./
+    ))
+  ) {
+    const code = m[1] === "bilinmiyor" ? "unknown" : m[1];
+    return `goodbyedpi.exe exited immediately (code: ${code}). Possible WinDivert conflict, invalid arguments, or antivirus interference.`;
+  }
+  if ((m = message.match(/^Başlatılıyor \[([^\]]+)\]: (.+)$/))) {
+    return `Starting [${m[1]}]: ${m[2]}`;
+  }
+  if (
+    (m = message.match(
+      /^Bağlantı aktif — (.+) \(PID: ([^)]+)\)( \[Domain Listesi Aktif\])?$/
+    ))
+  ) {
+    return `Connection active — ${m[1]} (PID: ${m[2]})${
+      m[3] ? " [Domain List Active]" : ""
+    }`;
+  }
+  if ((m = message.match(/^Global kısayol etkinleştirildi: (.+)$/))) {
+    return `Global hotkey enabled: ${m[1]}`;
+  }
+  if ((m = message.match(/^Global kısayol aktif: (.+)$/))) {
+    return `Global hotkey active: ${m[1]}`;
+  }
+  if (
+    (m = message.match(
+      /^Ayarlar yedekten geri yüklendi \((\d+) özel profil, (\d+) Blacklist kaydı\)\.$/
+    ))
+  ) {
+    return `Settings restored from backup (${m[1]} custom profiles, ${m[2]} Blacklist entries).`;
+  }
+  if ((m = message.match(/^Özel profil kaydedildi: (.+)$/))) {
+    return `Custom profile saved: ${m[1]}`;
+  }
+  if ((m = message.match(/^Aktif profil değiştirildi: (.+)$/))) {
+    return `Active profile changed: ${m[1]}`;
+  }
+  if ((m = message.match(/^Hedef test ediliyor: (.+)$/))) {
+    return `Testing target: ${m[1]}`;
+  }
+  if ((m = message.match(/^Windows servisi oluşturuldu: (.+)$/))) {
+    return `Windows Service created: ${m[1]}`;
+  }
+  if ((m = message.match(/^(\S+) servisi durduruldu\.$/))) {
+    return `${m[1]} service stopped.`;
+  }
+  if ((m = message.match(/^(\S+) servisi kaldırıldı\.$/))) {
+    return `${m[1]} service removed.`;
+  }
+  if (
+    (m = message.match(
+      /^(\d+) profil, (\d+) hedef \((.+)\) üzerinden test ediliyor\.\.\.$/
+    ))
+  ) {
+    return `Benchmarking ${m[1]} profiles across ${m[2]} targets (${m[3]})...`;
+  }
+  if (
+    (m = message.match(
+      /^'([^']+)' adaptörü için DNS \(([^)]+)\) ayarlandı ve önbellek temizlendi\.$/
+    ))
+  ) {
+    return `DNS (${m[2]}) applied to adapter '${m[1]}' and cache flushed.`;
+  }
+  if (
+    (m = message.match(
+      /^'([^']+)' adaptörünün DNS ayarı Otomatik \(DHCP\) olarak sıfırlandı\.$/
+    ))
+  ) {
+    return `Adapter '${m[1]}' DNS reset to Automatic (DHCP).`;
+  }
+  if (
+    (m = message.match(
+      /^'([^']+)' zaten Otomatik \(DHCP\) modunda\.$/
+    ))
+  ) {
+    return `'${m[1]}' is already set to Automatic (DHCP).`;
+  }
+  if (
+    (m = message.match(
+      /^'([^']+)' DNS ayarı DHCP olarak sıfırlandı\.$/
+    ))
+  ) {
+    return `'${m[1]}' DNS reset to DHCP.`;
+  }
+  if (
+    (m = message.match(
+      /^'([^']+)' adaptörü için (.+?) \(([^)]+)\) şifreli DNS \(DoH\) etkinleştirildi\.$/
+    ))
+  ) {
+    return `Encrypted DNS (DoH) enabled for '${m[1]}': ${m[2]} (${m[3]}).`;
+  }
+  if (
+    (m = message.match(
+      /^Windows Defender dışlama listesine eklendi: (.+)$/
+    ))
+  ) {
+    return `Added to Windows Defender exclusions: ${m[1]}`;
+  }
+  if (
+    (m = message.match(
+      /^Windows Defender dışlama listesinden kaldırıldı: (.+)$/
+    ))
+  ) {
+    return `Removed from Windows Defender exclusions: ${m[1]}`;
+  }
+  if (
+    (m = message.match(
+      /^DNS sunucu gecikme kıyaslaması başlatıldı \(([^)]+)\)\.\.\.$/
+    ))
+  ) {
+    return `DNS latency benchmark started (${m[1]})...`;
+  }
+  if ((m = message.match(/^En hızlı DNS: (.+) — (\d+) ms\.$/))) {
+    return `Fastest DNS: ${m[1]} — ${m[2]} ms.`;
+  }
+  if (
+    (m = message.match(/^Algılanan İSS: (.+) → Önerilen profil: (.+)$/))
+  ) {
+    return `Detected ISP: ${m[1]} → Recommended profile: ${m[2]}`;
+  }
+  if ((m = message.match(/^Yeni sürüm bulundu: (\S+) \(mevcut: (\S+)\)$/))) {
+    return `New version available: ${m[1]} (current: ${m[2]})`;
+  }
+  if ((m = message.match(/^peepDPI güncel \((\S+)\)\.$/))) {
+    return `peepDPI is up to date (${m[1]}).`;
+  }
+  if ((m = message.match(/^Güncelleme indiriliyor: (.+)$/))) {
+    return `Downloading update: ${m[1]}`;
+  }
+  if (
+    (m = message.match(
+      /^SHA-256 doğrulaması başarılı \(([^)]+)\)\. Otomatik güncelleme başlatılıyor ve uygulama yeniden başlatılacak\.$/
+    ))
+  ) {
+    return `SHA-256 verification passed (${m[1]}). Starting automatic update and restarting application.`;
+  }
+  if (
+    (m = message.match(
+      /^İndirme tamamlandı, otomatik güncelleme başlatılıyor: (.+)$/
+    ))
+  ) {
+    return `Download complete, starting automatic update: ${m[1]}`;
+  }
+  if (
+    (m = message.match(
+      /^Motor (\d+) deneme sonunda kararlı kalamadı; otomatik yeniden başlatma durduruldu\.$/
+    ))
+  ) {
+    return `Engine failed to stabilize after ${m[1]} attempts; automatic restart paused.`;
+  }
+  if (
+    (m = message.match(
+      /^Motor beklenmedik şekilde kapandı — yeniden başlatılıyor \((\d+\/\d+)\)\.\.\.$/
+    ))
+  ) {
+    return `Engine exited unexpectedly — restarting (${m[1]})...`;
+  }
+  if (
+    (m = message.match(
+      /^Sistem uykudan uyandı \((\d+s)\) — WinDivert ve DPI motoru otomatik tazeleniyor\.\.\.$/
+    ))
+  ) {
+    return `System resumed from sleep (${m[1]}) — refreshing WinDivert and DPI engine automatically...`;
+  }
+  if (
+    (m = message.match(
+      /^Ağ değişikliği algılandı \((.+?) → (.+?)\) — DPI motoru otomatik yenileniyor\.\.\.$/
+    ))
+  ) {
+    const from = m[1] === "çevrimdışı" ? "offline" : m[1];
+    return `Network change detected (${from} → ${m[2]}) — refreshing DPI engine automatically...`;
+  }
+  if (
+    (m = message.match(
+      /^'([^']+)' başka bir uygulama tarafından kullanılıyor; farklı bir tuş seçin\.$/
+    ))
+  ) {
+    return `'${m[1]}' is already in use by another app; choose a different shortcut.`;
+  }
+  if (
+    (m = message.match(
+      /^'([^']+)' kısayolu kaydedilemedi \(Windows hata kodu: (\d+)\)\.$/
+    ))
+  ) {
+    return `Failed to register hotkey '${m[1]}' (Windows error code: ${m[2]}).`;
+  }
+  if (message.startsWith("Kısayol tuşu boş olamaz")) {
+    return "Shortcut cannot be empty (e.g. Ctrl+Alt+P).";
+  }
+  if (message.startsWith("Global kısayol için en az bir yardımcı tuş")) {
+    return "Global hotkey requires at least one modifier key (Ctrl, Alt, or Shift).";
+  }
+  if (message.startsWith("Kısayol bir ana tuş içermelidir")) {
+    return "Shortcut must include a main key (e.g. Ctrl+Alt+P).";
+  }
+  if ((m = message.match(/^Desteklenmeyen tuş: '([^']+)'/))) {
+    return `Unsupported key: '${m[1]}'. Use A-Z, 0-9, F1-F12, or Space.`;
+  }
+  if ((m = message.match(/^(.+?) -> (.+)$/))) {
+    return `${m[1]} -> ${localizeDetailText(m[2], lang)}`;
+  }
+  if ((m = message.match(/^\[([^\]]+)\] (.+)$/))) {
+    return `[${m[1]}] ${localizeDetailText(m[2], lang)}`;
+  }
+
+  // Handle multi-sentence combined recovery notes cleanly
+  if (message.includes(" servisi ") || message.includes(" DHCP ")) {
+    return message
+      .replace(/(\S+) servisi durduruldu\./g, "$1 service stopped.")
+      .replace(/(\S+) servisi kaldırıldı\./g, "$1 service removed.")
+      .replace(/'([^']+)' zaten Otomatik \(DHCP\) modunda\./g, "'$1' is already Automatic (DHCP).")
+      .replace(/'([^']+)' DNS ayarı DHCP olarak sıfırlandı\./g, "'$1' DNS reset to DHCP.");
+  }
+
+  return localizeDetailText(message, lang);
+}
+
+export function localizeLogEntry(entry: LogEntry, lang: ResolvedLang): LogEntry {
+  if (lang === "tr") return entry;
+  return {
+    ...entry,
+    source: localizeLogSource(entry.source, lang),
+    message: localizeLogMessage(entry.message, lang),
+  };
 }
 
 export function localizeBackendMessage(
@@ -463,6 +859,8 @@ export function localizeBackendMessage(
   lang: ResolvedLang
 ): string {
   if (lang === "tr") return msg;
+  const translated = localizeLogMessage(msg, lang);
+  if (translated !== msg) return translated;
   const lower = msg.toLowerCase();
   if (lower.includes("dns önbelleği temizlendi") || lower.includes("flushdns")) {
     return "Windows DNS cache flushed successfully.";

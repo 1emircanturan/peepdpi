@@ -20,6 +20,7 @@ import {
 import {
   localizeDefenderStatus,
   localizeDiagnostics,
+  localizeLogEntry,
   localizeRecoveryReport,
   useI18n,
 } from "../i18n";
@@ -102,9 +103,14 @@ export function DiagnosticsLogsView({
   const [confirmRecovery, setConfirmRecovery] = useState(false);
   const logEndRef = useRef<HTMLDivElement | null>(null);
 
+  const localizedLogs = useMemo(
+    () => logs.map((entry) => localizeLogEntry(entry, lang)),
+    [logs, lang]
+  );
+
   const filteredLogs = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return logs.filter((entry) => {
+    return localizedLogs.filter((entry) => {
       if (filterLevel !== "all" && entry.level !== filterLevel) return false;
       if (
         q &&
@@ -115,7 +121,7 @@ export function DiagnosticsLogsView({
       }
       return true;
     });
-  }, [logs, filterLevel, query]);
+  }, [localizedLogs, filterLevel, query]);
 
   useEffect(() => {
     logEndRef.current?.scrollIntoView({ behavior: "smooth" });

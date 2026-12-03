@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   Bug,
@@ -75,7 +75,7 @@ export function BugReportView({
   onOpenExternal,
   onNotify,
 }: BugReportViewProps) {
-  const { isEn, tr } = useI18n();
+  const { lang, tr } = useI18n();
   const [loading, setLoading] = useState(true);
   const [suggestion, setSuggestion] = useState<BugReportSuggestion | null>(
     null
@@ -84,6 +84,8 @@ export function BugReportView({
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [userEdited, setUserEdited] = useState(false);
+  const userEditedRef = useRef(false);
+  const manualCategoryRef = useRef<BugReportCategory | undefined>(undefined);
 
   // Strictly opt-in (default OFF) — Zero Telemetry
   const [includeDiagnostics, setIncludeDiagnostics] = useState(false);
@@ -101,22 +103,15 @@ export function BugReportView({
     async (forcedCategory?: BugReportCategory, overwriteFields = true) => {
       setLoading(true);
       try {
-        const res = await api.getBugReportSuggestion(forcedCategory);
+        const res = await api.getBugReportSuggestion(forcedCategory, lang);
         setSuggestion(res);
         setCategory(res.category);
+        setPreviewMarkdown(null);
         if (overwriteFields) {
-          if (isEn && !res.autoDetected) {
-            const catMeta = CATEGORIES.find((c) => c.id === res.category);
-            setTitle(`[${catMeta?.labelEn ?? "Issue"}] Brief summary of the issue`);
-            setDescription(
-              "Describe the issue you experienced:\n\n**Steps to Reproduce:**\n1. \n2. \n\n**Expected Behavior:**\n"
-            );
-          } else {
-            setTitle(res.suggestedTitle);
-            setDescription(res.suggestedDescription);
-          }
+          setTitle(res.suggestedTitle);
+          setDescription(res.suggestedDescription);
           setUserEdited(false);
-          setPreviewMarkdown(null);
+          userEditedRef.current = false;
         }
       } catch (e) {
         onNotify(
@@ -130,14 +125,15 @@ export function BugReportView({
         setLoading(false);
       }
     },
-    [isEn, onNotify, tr]
+    [lang, onNotify, tr]
   );
 
   useEffect(() => {
-    loadSuggestion(undefined, true);
+    loadSuggestion(manualCategoryRef.current, !userEditedRef.current);
   }, [loadSuggestion]);
 
   const handleSelectCategory = (nextCat: BugReportCategory) => {
+    manualCategoryRef.current = nextCat;
     setCategory(nextCat);
     setPreviewMarkdown(null);
     if (!userEdited) {
@@ -152,6 +148,7 @@ export function BugReportView({
     includeDiagnostics,
     includeLogs,
     logsScope,
+    language: lang,
   });
 
   const handlePreview = async () => {
@@ -236,7 +233,10 @@ export function BugReportView({
         </div>
 
         <button
-          onClick={() => loadSuggestion(undefined, true)}
+          onClick={() => {
+            manualCategoryRef.current = undefined;
+            loadSuggestion(undefined, true);
+          }}
           disabled={loading}
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-zinc-100 dark:bg-[#0f0f11] dark:hover:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
         >
@@ -276,12 +276,7 @@ export function BugReportView({
               <AlertCircle className="w-4 h-4 text-zinc-500 shrink-0" />
             )}
             <span className="text-zinc-700 dark:text-zinc-300">
-              {suggestion.autoDetected
-                ? suggestion.detectedIssueSummary
-                : tr(
-                    "Sistemde aktif bir hata kaydı algılanmadı; kategoriye göre başlık ve açıklama şablonu hazırlandı.",
-                    "No active error logs detected; prepared a clean template based on the selected category."
-                  )}
+              {suggestion.detectedIssueSummary}
             </span>
           </div>
           {suggestion.autoDetected && (
@@ -350,6 +345,7 @@ export function BugReportView({
             onChange={(e) => {
               setTitle(e.target.value);
               setUserEdited(true);
+              userEditedRef.current = true;
               setPreviewMarkdown(null);
             }}
             placeholder={tr("[Bağlantı] Kısa hata özeti", "[Connection] Brief issue summary")}
@@ -367,6 +363,7 @@ export function BugReportView({
             onChange={(e) => {
               setDescription(e.target.value);
               setUserEdited(true);
+              userEditedRef.current = true;
               setPreviewMarkdown(null);
             }}
             placeholder={tr(

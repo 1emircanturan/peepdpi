@@ -75,8 +75,8 @@ jobs:
                   .slice(0, 16);
 
                 const hasSections =
-                  body.includes('### Hata Açıklaması') &&
-                  body.includes('### Uygulama Bilgileri');
+                  (body.includes('### Hata Açıklaması') && body.includes('### Uygulama Bilgileri')) ||
+                  (body.includes('### Bug Description') && body.includes('### Application Info'));
 
                 valid = sig === expectedSig && hasSections;
               }

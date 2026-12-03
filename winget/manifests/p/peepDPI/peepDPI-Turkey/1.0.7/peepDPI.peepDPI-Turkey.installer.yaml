@@ -20,6 +20,6 @@ ReleaseDate: 2026-12-03
 Installers:
   - Architecture: x64
     InstallerUrl: https://github.com/peepDPI/peepDPI-Turkey/releases/download/v1.0.7/peepDPI_1.0.7_x64-setup.exe
-    InstallerSha256: 8E9963CC306FA7C4D66CC3E1C9D433CB12EEFAF9715A8C3852328D574523F44D
+    InstallerSha256: 159AA5ACA61AA24D46B366394178702D95699A3ACF0CBD8ADB13C272EC66DF7F
 ManifestType: installer
 ManifestVersion: 1.6.0

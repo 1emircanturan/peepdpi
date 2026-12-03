@@ -367,6 +367,8 @@ pub struct BugReportSubmission {
     pub include_diagnostics: bool,
     pub include_logs: bool,
     pub logs_scope: String, // "errors" | "all"
+    #[serde(default)]
+    pub language: Option<String>, // "tr" | "en"
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

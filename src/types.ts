@@ -232,6 +232,7 @@ export interface BugReportSubmission {
   includeDiagnostics: boolean;
   includeLogs: boolean;
   logsScope: "errors" | "all";
+  language?: "tr" | "en";
 }
 
 export interface BugReportBuildResult {

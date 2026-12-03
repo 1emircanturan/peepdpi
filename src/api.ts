@@ -123,9 +123,13 @@ export const api = {
     }),
   openExternalUrl: (url: string) => invoke<void>("open_external_url", { url }),
 
-  getBugReportSuggestion: (category?: BugReportCategory) =>
+  getBugReportSuggestion: (
+    category?: BugReportCategory,
+    language?: "tr" | "en"
+  ) =>
     invoke<BugReportSuggestion>("get_bug_report_suggestion", {
       category: category ?? null,
+      language: language ?? null,
     }),
   prepareBugReport: (submission: BugReportSubmission) =>
     invoke<BugReportBuildResult>("prepare_bug_report", { submission }),

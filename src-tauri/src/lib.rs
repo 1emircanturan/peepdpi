@@ -1760,6 +1760,7 @@ async fn get_bug_report_suggestion(
     app: AppHandle,
     state: State<'_, AppState>,
     category: Option<String>,
+    language: Option<String>,
 ) -> Result<BugReportSuggestion, String> {
     let status = build_status(&app, &state).await;
     let settings = state.settings.lock().unwrap().clone();
@@ -1781,6 +1782,7 @@ async fn get_bug_report_suggestion(
         &logs,
         &all_profiles,
         category.as_deref(),
+        language.as_deref(),
     ))
 }
 
