@@ -1,5 +1,13 @@
 import { createContext, useContext, type ReactNode } from "react";
-import type { LanguageMode, Profile } from "./types";
+import type {
+  DefenderExclusionStatus,
+  DiagnosticsReport,
+  DnsPreset,
+  DohStatus,
+  EmergencyRecoveryReport,
+  LanguageMode,
+  Profile,
+} from "./types";
 
 export type ResolvedLang = "tr" | "en";
 
@@ -161,7 +169,23 @@ const GLOBAL_PROFILE_TR: Record<
 };
 
 export function localizeProfile(profile: Profile, lang: ResolvedLang): Profile {
-  if (profile.isCustom) return profile;
+  if (profile.isCustom) {
+    const tagMapEn: Record<string, string> = {
+      "Özel Profil": "Custom Profile",
+      "Dahili DNS": "Built-in DNS",
+      "Manuel DNS": "Manual DNS",
+    };
+    const tagMapTr: Record<string, string> = {
+      "Custom Profile": "Özel Profil",
+      "Built-in DNS": "Dahili DNS",
+      "Manual DNS": "Manuel DNS",
+    };
+    const map = lang === "en" ? tagMapEn : tagMapTr;
+    return {
+      ...profile,
+      tags: profile.tags.map((t) => map[t] ?? t),
+    };
+  }
   if (lang === "en" && TURKEY_PROFILE_EN[profile.id]) {
     return { ...profile, ...TURKEY_PROFILE_EN[profile.id] };
   }
@@ -169,4 +193,294 @@ export function localizeProfile(profile: Profile, lang: ResolvedLang): Profile {
     return { ...profile, ...GLOBAL_PROFILE_TR[profile.id] };
   }
   return profile;
+}
+
+const DNS_PRESET_EN: Record<string, { name: string; note: string }> = {
+  yandex: {
+    name: "Yandex DNS (Default)",
+    note: "Uses alternate port 1253 to bypass ISP port-53 DNS interception.",
+  },
+  cloudflare: {
+    name: "Cloudflare DNS",
+    note: "Low-latency global public DNS (1.1.1.1).",
+  },
+  google: {
+    name: "Google DNS",
+    note: "Standard Google Public DNS (8.8.8.8).",
+  },
+  adguard: {
+    name: "AdGuard DNS",
+    note: "DNS resolver with built-in ad and tracker blocking.",
+  },
+  custom: {
+    name: "Custom DNS",
+    note: "Enter your own custom IPv4/IPv6 DNS server address and port.",
+  },
+};
+
+const DNS_PRESET_TR: Record<string, { name: string; note: string }> = {
+  yandex: {
+    name: "Yandex DNS (Varsayılan)",
+    note: "Port 1253 ile İSS DNS engellerini aşmak için varsayılan önerilen sunucu.",
+  },
+  cloudflare: {
+    name: "Cloudflare DNS",
+    note: "Düşük gecikmeli küresel DNS (1.1.1.1).",
+  },
+  google: {
+    name: "Google DNS",
+    note: "Standart Google DNS (8.8.8.8).",
+  },
+  adguard: {
+    name: "AdGuard DNS",
+    note: "Reklam ve izleyici engellemeli DNS.",
+  },
+  custom: {
+    name: "Özel DNS",
+    note: "Kendi IPv4/IPv6 sunucu ve port bilginizi girebilirsiniz.",
+  },
+};
+
+export function localizeDnsPreset(
+  preset: DnsPreset,
+  lang: ResolvedLang
+): DnsPreset {
+  const dict = lang === "en" ? DNS_PRESET_EN : DNS_PRESET_TR;
+  const hit = dict[preset.id];
+  return hit ? { ...preset, ...hit } : preset;
+}
+
+export function localizeServiceState(
+  stateText: string | undefined,
+  lang: ResolvedLang
+): string {
+  if (!stateText) return lang === "en" ? "Unknown" : "Bilinmiyor";
+  if (lang === "tr") return stateText;
+  const lower = stateText.toLowerCase();
+  if (lower.includes("kurulu değil") || lower.includes("not installed")) {
+    return "Not Installed";
+  }
+  if (lower.includes("çalışıyor") || lower.includes("running")) {
+    return "Running";
+  }
+  if (lower.includes("durduruldu") || lower.includes("stopped")) {
+    return "Stopped";
+  }
+  if (lower.includes("başlatılıyor") || lower.includes("starting")) {
+    return "Starting";
+  }
+  if (lower.includes("durduruluyor") || lower.includes("stopping")) {
+    return "Stopping";
+  }
+  return stateText;
+}
+
+export function localizeDohStatus(
+  doh: DohStatus | null,
+  lang: ResolvedLang
+): DohStatus | null {
+  if (!doh || lang === "tr") return doh;
+  const tagMap: Record<string, string> = {
+    "En Hızlı": "Fastest",
+    "Güvenilir": "Reliable",
+    "Reklam Engelli": "Ad-Blocking",
+    "Güvenlik": "Security",
+  };
+  const note = doh.supported
+    ? `Windows 11 native Encrypted DNS (DoH) supported (Build ${doh.osBuild}).`
+    : `Windows 11 (Build 22000+) is required for native DoH (current build: ${doh.osBuild}).`;
+  return {
+    ...doh,
+    note,
+    providers: doh.providers.map((p) => ({
+      ...p,
+      tag: tagMap[p.tag] ?? p.tag,
+    })),
+  };
+}
+
+export function localizeDefenderStatus(
+  def: DefenderExclusionStatus | null,
+  lang: ResolvedLang
+): DefenderExclusionStatus | null {
+  if (!def || lang === "tr") return def;
+  let detail = def.detail;
+  if (!def.available) {
+    detail =
+      "Windows Defender PowerShell management is unavailable (a third-party antivirus may be active).";
+  } else if (def.isExcluded) {
+    detail =
+      "peepDPI engine folder is registered in the Windows Defender exclusion list.";
+  } else {
+    detail =
+      "peepDPI engine folder is not in the Windows Defender exclusion list.";
+  }
+  return { ...def, detail };
+}
+
+export function localizeDiagnostics(
+  diag: DiagnosticsReport | null,
+  lang: ResolvedLang
+): DiagnosticsReport | null {
+  if (!diag || lang === "tr") return diag;
+  return {
+    ...diag,
+    checks: diag.checks.map((c) => {
+      switch (c.id) {
+        case "admin":
+          return c.status === "ok"
+            ? {
+                ...c,
+                title: "Administrator Privileges",
+                summary: "Active (Admin)",
+                detail:
+                  "Sufficient elevation for WinDivert driver, adapter DNS, and Windows Service management.",
+                actionHint: null,
+              }
+            : {
+                ...c,
+                title: "Administrator Privileges",
+                summary: "Missing (Standard User)",
+                detail:
+                  "WinDivert packet capture and DNS configuration require Administrator privileges.",
+                actionHint: "Use 'Restart as Administrator' below.",
+              };
+        case "binaries":
+          return c.status === "ok"
+            ? {
+                ...c,
+                title: "Core Engine Binaries",
+                summary: "Verified",
+                detail:
+                  "goodbyedpi.exe, WinDivert.dll, and WinDivert64.sys verified.",
+                actionHint: null,
+              }
+            : {
+                ...c,
+                title: "Core Engine Binaries",
+                summary: "Missing or Blocked",
+                detail:
+                  "Some required GoodbyeDPI or WinDivert files are missing or quarantined by antivirus.",
+                actionHint:
+                  "Add the engine folder to Defender exclusions and reinstall if needed.",
+              };
+        case "kaspersky":
+        case "antivirus":
+          return c.status === "ok"
+            ? {
+                ...c,
+                title: "Antivirus Compatibility",
+                summary: "No Conflicts",
+                detail:
+                  "No Kaspersky or known WinDivert-blocking security driver detected.",
+                actionHint: null,
+              }
+            : {
+                ...c,
+                title: "Antivirus Compatibility",
+                summary:
+                  c.status === "error"
+                    ? "Kaspersky Detected"
+                    : "Third-Party Antivirus Detected",
+                detail:
+                  c.status === "error"
+                    ? "Kaspersky can block WinDivert packet manipulation even when paused."
+                    : "Ensure the peepDPI engine directory is excluded if connections fail.",
+                actionHint:
+                  c.status === "error"
+                    ? "Uninstall Kaspersky or switch to Windows Defender."
+                    : "Add the engine path to your antivirus exclusion list.",
+              };
+        case "service":
+        case "windivert":
+          return {
+            ...c,
+            title:
+              c.id === "service"
+                ? "Windows Service Status"
+                : "WinDivert Kernel Driver",
+            summary:
+              c.status === "ok"
+                ? "Healthy"
+                : c.status === "warn"
+                ? "Active / Attention"
+                : "Conflict",
+          };
+        default:
+          return c;
+      }
+    }),
+  };
+}
+
+export function localizeRecoveryReport(
+  report: EmergencyRecoveryReport | null,
+  lang: ResolvedLang
+): EmergencyRecoveryReport | null {
+  if (!report || lang === "tr") return report;
+  const titles: Record<string, string> = {
+    instant: "Stop Instant Mode",
+    service: "Remove GoodbyeDPI Service",
+    windivert: "Unload WinDivert Drivers",
+    doh: "Disable DoH Overrides",
+    adapter_dns: "Reset Active Adapter DNS to DHCP",
+    flush_dns: "Flush Windows DNS Cache",
+  };
+  return {
+    ...report,
+    steps: report.steps.map((s) => ({
+      ...s,
+      title: titles[s.id] ?? s.title,
+      detail: s.ok
+        ? s.id === "flush_dns"
+          ? "Windows DNS resolver cache flushed."
+          : "Completed cleanly."
+        : s.detail,
+    })),
+  };
+}
+
+export function localizeDetailText(
+  detail: string | null | undefined,
+  lang: ResolvedLang
+): string {
+  if (!detail) return "";
+  if (lang === "tr") return detail;
+  return detail
+    .replace(/Erişim başarılı/g, "Reachable")
+    .replace(/hedef başarılı/g, "targets reachable")
+    .replace(/hedefe ulaşıldı \(manuel DNS gerekli\)/g, "targets reached (manual DNS required)")
+    .replace(/hedefe ulaşıldı/g, "targets reached")
+    .replace(/Ort\./g, "Avg")
+    .replace(/Zaman aşımı/g, "Timeout")
+    .replace(/Bağlantı reddedildi/g, "Connection refused")
+    .replace(/Bağlantı hatası/g, "Connection error")
+    .replace(/İptal edildi/g, "Cancelled");
+}
+
+export function localizeBackendMessage(
+  msg: string,
+  lang: ResolvedLang
+): string {
+  if (lang === "tr") return msg;
+  const lower = msg.toLowerCase();
+  if (lower.includes("dns önbelleği temizlendi") || lower.includes("flushdns")) {
+    return "Windows DNS cache flushed successfully.";
+  }
+  if (lower.includes("dhcp")) {
+    return "Adapter DNS reset to Automatic (DHCP) cleanly.";
+  }
+  if (lower.includes("doh") && (lower.includes("kapatıldı") || lower.includes("kaldırıldı"))) {
+    return "Windows 11 DoH encryption overrides disabled.";
+  }
+  if (lower.includes("doh")) {
+    return "Windows 11 Encrypted DNS (DoH) applied successfully.";
+  }
+  if (lower.includes("dns") && (lower.includes("uygulandı") || lower.includes("ayarlandı"))) {
+    return "Adapter DNS updated successfully.";
+  }
+  if (lower.includes("test bildirimi")) {
+    return "Test notification sent to Windows Notification Center.";
+  }
+  return msg;
 }

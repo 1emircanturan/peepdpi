@@ -11,7 +11,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import { useI18n } from "../i18n";
+import { localizeDetailText, useI18n } from "../i18n";
 import type { ProfileTestResult } from "../types";
 
 interface AutoTestViewProps {
@@ -52,7 +52,7 @@ export function AutoTestView({
   onCancelTest,
   onApplyProfileAndConnect,
 }: AutoTestViewProps) {
-  const { tr } = useI18n();
+  const { lang, tr } = useI18n();
   const [selectedTargets, setSelectedTargets] = useState<string[]>(() => {
     const base = [
       defaultUrl || "https://discord.com",
@@ -312,7 +312,9 @@ export function AutoTestView({
                   </span>
                 )}
               </div>
-              <div className="text-[11px] opacity-80">{bestWorking.detail}</div>
+              <div className="text-[11px] opacity-80">
+                {localizeDetailText(bestWorking.detail, lang)}
+              </div>
             </div>
           </div>
           <button
@@ -387,7 +389,7 @@ export function AutoTestView({
                             : "text-zinc-500 dark:text-zinc-400"
                         }`}
                       >
-                        {r.detail}
+                        {localizeDetailText(r.detail, lang)}
                       </p>
                     </div>
                   </div>

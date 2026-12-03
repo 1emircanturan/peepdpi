@@ -15,7 +15,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { localizeProfile, useI18n } from "../i18n";
+import { localizeDnsPreset, localizeProfile, useI18n } from "../i18n";
 import type {
   AppSettings,
   AppStatus,
@@ -149,15 +149,21 @@ export function ProfilesView({
     [localizedProfiles]
   );
 
+  const localizedDnsPresets = useMemo(
+    () => dnsPresets.map((d) => localizeDnsPreset(d, lang)),
+    [dnsPresets, lang]
+  );
+
   const selectedProfile =
     localizedProfiles.find((p) => p.id === settings.selectedProfileId) ??
     localizedProfiles[0];
   const selectedDnsPreset =
-    dnsPresets.find((d) => d.id === settings.dnsPresetId) ?? dnsPresets[0];
+    localizedDnsPresets.find((d) => d.id === settings.dnsPresetId) ??
+    localizedDnsPresets[0];
 
   const dnsBadge =
     settings.forceDnsRedir === false
-      ? "Kapalı"
+      ? tr("Kapalı", "Off")
       : selectedDnsPreset?.name.split(" (")[0] ?? "DNS";
 
   const handleCustomDnsChange = (field: keyof CustomDnsConfig, val: string) => {
@@ -238,7 +244,12 @@ export function ProfilesView({
     for (const entry of entries) {
       const cleaned = cleanDomainInput(entry);
       if (!cleaned) {
-        setDomainError(`Geçersiz domain biçimi: "${entry}" (ör. discord.com)`);
+        setDomainError(
+          tr(
+            `Geçersiz domain biçimi: "${entry}" (ör. discord.com)`,
+            `Invalid domain format: "${entry}" (e.g. discord.com)`
+          )
+        );
         return;
       }
       valid.push(cleaned);
@@ -324,7 +335,7 @@ export function ProfilesView({
                     e.stopPropagation();
                     openEditProfileForm(profile);
                   }}
-                  title="Düzenle"
+                  title={tr("Düzenle", "Edit")}
                   className={`p-1 rounded-md transition-colors cursor-pointer ${
                     isSelected
                       ? "hover:bg-white/20 dark:hover:bg-black/15"
@@ -338,7 +349,7 @@ export function ProfilesView({
                     e.stopPropagation();
                     onDeleteCustomProfile(profile.id);
                   }}
-                  title="Sil"
+                  title={tr("Sil", "Delete")}
                   className={`p-1 rounded-md transition-colors cursor-pointer ${
                     isSelected
                       ? "hover:bg-white/20 dark:hover:bg-black/15"
@@ -380,7 +391,7 @@ export function ProfilesView({
                   : "bg-zinc-950 text-white dark:bg-white dark:text-black"
               }`}
             >
-              Şu An Aktif
+              {tr("Şu An Aktif", "Active Now")}
             </span>
           )}
           {profile.tags.map((tag) => (
@@ -523,11 +534,13 @@ export function ProfilesView({
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 px-5 py-4">
             <div>
               <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
-                Özel Profiller & Parametreler
+                {tr("Özel Profiller & Parametreler", "Custom Profiles & CLI Flags")}
               </h3>
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                Kendi GoodbyeDPI bayraklarınızla sınırsız özel profil
-                oluşturabilir, düzenleyebilir ve tepsi menüsünden seçebilirsiniz.
+                {tr(
+                  "Kendi GoodbyeDPI bayraklarınızla sınırsız özel profil oluşturabilir, düzenleyebilir ve tepsi menüsünden seçebilirsiniz.",
+                  "Create unlimited custom GoodbyeDPI flag profiles, edit them anytime, and pick them directly from the system tray."
+                )}
               </p>
             </div>
             <button
@@ -535,7 +548,7 @@ export function ProfilesView({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold transition-colors cursor-pointer shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
-              Yeni Özel Profil
+              {tr("Yeni Özel Profil", "New Custom Profile")}
             </button>
           </div>
 
@@ -546,8 +559,8 @@ export function ProfilesView({
                   <Sliders className="w-4 h-4 text-zinc-950 dark:text-white" />
                   <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
                     {editingId
-                      ? "Özel Profili Düzenle"
-                      : "Yeni Özel Profil Oluştur"}
+                      ? tr("Özel Profili Düzenle", "Edit Custom Profile")
+                      : tr("Yeni Özel Profil Oluştur", "Create New Custom Profile")}
                   </h3>
                 </div>
                 <button
@@ -561,25 +574,25 @@ export function ProfilesView({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400 mb-1">
-                    Profil Adı
+                    {tr("Profil Adı", "Profile Name")}
                   </label>
                   <input
                     type="text"
                     value={cpName}
                     onChange={(e) => setCpName(e.target.value)}
-                    placeholder="Örn: TurkNet Özel Ayarım"
+                    placeholder={tr("Örn: TurkNet Özel Ayarım", "e.g. Custom Fiber SNI")}
                     className="w-full bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400 mb-1">
-                    Kısa Etiket (Tepsi menüsü için)
+                    {tr("Kısa Etiket (Tepsi menüsü için)", "Short Label (for Tray menu)")}
                   </label>
                   <input
                     type="text"
                     value={cpShort}
                     onChange={(e) => setCpShort(e.target.value)}
-                    placeholder="Örn: TurkNet Özel"
+                    placeholder={tr("Örn: TurkNet Özel", "e.g. Fiber SNI")}
                     className="w-full bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
                   />
                 </div>
@@ -587,20 +600,23 @@ export function ProfilesView({
 
               <div>
                 <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400 mb-1">
-                  Açıklama (Opsiyonel)
+                  {tr("Açıklama (Opsiyonel)", "Description (Optional)")}
                 </label>
                 <input
                   type="text"
                   value={cpDesc}
                   onChange={(e) => setCpDesc(e.target.value)}
-                  placeholder="Bu profilin hangi ağda iyi çalıştığını not edebilirsiniz"
+                  placeholder={tr(
+                    "Bu profilin hangi ağda iyi çalıştığını not edebilirsiniz",
+                    "Note which ISP or network this profile works best on"
+                  )}
                   className="w-full bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
                 />
               </div>
 
               <div>
                 <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400 mb-1">
-                  GoodbyeDPI Parametreleri
+                  {tr("GoodbyeDPI Parametreleri", "GoodbyeDPI CLI Arguments")}
                 </label>
                 <input
                   type="text"
@@ -611,7 +627,7 @@ export function ProfilesView({
                 />
                 <div className="flex flex-wrap items-center gap-1.5 mt-2">
                   <span className="text-[10px] text-zinc-500">
-                    Hızlı bayrak ekle:
+                    {tr("Hızlı bayrak ekle:", "Quick-insert flags:")}
                   </span>
                   {FLAG_CHIPS.map((flag) => (
                     <button
@@ -634,7 +650,10 @@ export function ProfilesView({
                     onChange={(e) => setCpDnsRedir(e.target.checked)}
                     className="accent-zinc-950 dark:accent-white w-4 h-4 rounded"
                   />
-                  Dahili DNS Yönlendirme (`--dns-addr`) uygula
+                  {tr(
+                    "Dahili DNS Yönlendirme (`--dns-addr`) uygula",
+                    "Apply Built-in DNS Redirection (`--dns-addr`)"
+                  )}
                 </label>
 
                 <div className="flex items-center gap-2">
@@ -642,14 +661,16 @@ export function ProfilesView({
                     onClick={() => setEditorOpen(false)}
                     className="px-3.5 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs font-medium cursor-pointer"
                   >
-                    İptal
+                    {tr("İptal", "Cancel")}
                   </button>
                   <button
                     onClick={handleSaveCustom}
                     disabled={savingCp || !cpName.trim() || !cpArgs.trim()}
                     className="px-4 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
                   >
-                    {savingCp ? "Kaydediliyor..." : "Profili Kaydet"}
+                    {savingCp
+                      ? tr("Kaydediliyor...", "Saving...")
+                      : tr("Profili Kaydet", "Save Profile")}
                   </button>
                 </div>
               </div>
@@ -668,11 +689,13 @@ export function ProfilesView({
                 </div>
                 <div>
                   <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
-                    Henüz özel profil oluşturmadınız
+                    {tr("Henüz özel profil oluşturmadınız", "No custom profiles yet")}
                   </h4>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 max-w-md mx-auto">
-                    İnternet sağlayıcınıza özel TTL, fragmentasyon veya fake
-                    paket parametreleriyle kendi profilinizi kaydedebilirsiniz.
+                    {tr(
+                      "İnternet sağlayıcınıza özel TTL, fragmentasyon veya fake paket parametreleriyle kendi profilinizi kaydedebilirsiniz.",
+                      "Save your own profile with custom TTL, SNI fragmentation, or fake-packet flags tailored to your ISP."
+                    )}
                   </p>
                 </div>
                 <button
@@ -680,7 +703,7 @@ export function ProfilesView({
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  İlk Özel Profili Oluştur
+                  {tr("İlk Özel Profili Oluştur", "Create Your First Profile")}
                 </button>
               </div>
             )
@@ -697,16 +720,20 @@ export function ProfilesView({
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
-                    Domain Listesi / Blacklist (`--blacklist`)
+                    {tr(
+                      "Domain Listesi / Blacklist (`--blacklist`)",
+                      "Domain List / Blacklist (`--blacklist`)"
+                    )}
                   </h3>
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400">
-                    {settings.blacklistDomains.length} domain
+                    {settings.blacklistDomains.length} {tr("domain", "domains")}
                   </span>
                 </div>
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Etkinleştirildiğinde DPI atlatma yalnızca aşağıdaki alan
-                  adlarına uygulanır; banka, e-Devlet ve diğer siteler
-                  etkilenmez.
+                  {tr(
+                    "Etkinleştirildiğinde DPI atlatma yalnızca aşağıdaki alan adlarına uygulanır; banka, e-Devlet ve diğer siteler etkilenmez.",
+                    "When enabled, DPI bypass applies strictly to the domains below; banking, government, and other websites remain untouched."
+                  )}
                 </p>
               </div>
             </div>
@@ -729,11 +756,17 @@ export function ProfilesView({
 
           {/* Ready-made Packs */}
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] text-zinc-500">Hazır Paketler:</span>
+            <span className="text-[11px] text-zinc-500">
+              {tr("Hazır Paketler:", "Preset Packs:")}
+            </span>
             {DOMAIN_PACKS.map((pack) => {
               const active = pack.domains.every((d) =>
                 settings.blacklistDomains.includes(d)
               );
+              const packLabel =
+                pack.id === "media"
+                  ? tr("Pastebin & Medya", "Pastebin & Media")
+                  : pack.label;
               return (
                 <button
                   key={pack.id}
@@ -749,7 +782,7 @@ export function ProfilesView({
                   ) : (
                     <Plus className="w-3 h-3" />
                   )}
-                  {pack.label} ({pack.domains.length})
+                  {packLabel} ({pack.domains.length})
                 </button>
               );
             })}
@@ -760,7 +793,7 @@ export function ProfilesView({
                 }
                 className="ml-auto text-[11px] text-zinc-500 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
               >
-                Listeyi Temizle
+                {tr("Listeyi Temizle", "Clear List")}
               </button>
             )}
           </div>
@@ -780,7 +813,10 @@ export function ProfilesView({
                   handleAddDomain();
                 }
               }}
-              placeholder="Domain ekle (ör. discord.com, roblox.com)"
+              placeholder={tr(
+                "Domain ekle (ör. discord.com, roblox.com)",
+                "Add domain (e.g. discord.com, roblox.com)"
+              )}
               className="flex-1 bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
             />
             <button
@@ -788,7 +824,7 @@ export function ProfilesView({
               disabled={!domainInput.trim()}
               className="px-4 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 shrink-0"
             >
-              Ekle
+              {tr("Ekle", "Add")}
             </button>
           </div>
 
@@ -810,7 +846,7 @@ export function ProfilesView({
                   <button
                     onClick={() => handleRemoveDomain(d)}
                     className="text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
-                    aria-label={`${d} kaldır`}
+                    aria-label={tr(`${d} kaldır`, `Remove ${d}`)}
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -819,8 +855,10 @@ export function ProfilesView({
             </div>
           ) : (
             <p className="text-[11px] text-zinc-500">
-              Henüz domain eklenmedi. Yukarıdaki hazır paketlere tıklayarak
-              hızlıca ekleyebilirsiniz.
+              {tr(
+                "Henüz domain eklenmedi. Yukarıdaki hazır paketlere tıklayarak hızlıca ekleyebilirsiniz.",
+                "No domains added yet. Click any preset pack above to add domains quickly."
+              )}
             </p>
           )}
         </div>
@@ -834,11 +872,13 @@ export function ProfilesView({
               <Globe2 className="w-4 h-4 text-zinc-900 dark:text-white" />
               <div>
                 <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
-                  Dahili DNS Yönlendirme Seçici
+                  {tr("Dahili DNS Yönlendirme Seçici", "Built-in DNS Redirection Selector")}
                 </h3>
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  DNS yönlendirmesi kullanan profillerde (`--dns-addr`) hangi
-                  DNS sunucusunun kullanılacağını seçin.
+                  {tr(
+                    "DNS yönlendirmesi kullanan profillerde (`--dns-addr`) hangi DNS sunucusunun kullanılacağını seçin.",
+                    "Choose which DNS resolver is used for profiles with internal DNS redirection (`--dns-addr`)."
+                  )}
                 </p>
               </div>
             </div>
@@ -861,21 +901,24 @@ export function ProfilesView({
               className="bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 text-xs rounded-xl px-3 py-1.5 focus:outline-none focus:border-zinc-950 dark:focus:border-white cursor-pointer"
             >
               <option value="auto" className="bg-white dark:bg-zinc-950">
-                Profil Varsayılanı (
-                {selectedProfile?.usesDnsRedir ? "Açık" : "Kapalı"})
+                {tr("Profil Varsayılanı", "Profile Default")} (
+                {selectedProfile?.usesDnsRedir
+                  ? tr("Açık", "On")
+                  : tr("Kapalı", "Off")}
+                )
               </option>
               <option value="on" className="bg-white dark:bg-zinc-950">
-                Tüm Profillerde Zorla Açık
+                {tr("Tüm Profillerde Zorla Açık", "Force On For All Profiles")}
               </option>
               <option value="off" className="bg-white dark:bg-zinc-950">
-                Dahili DNS Kapalı
+                {tr("Dahili DNS Kapalı", "Built-in DNS Off")}
               </option>
             </select>
           </div>
 
           {/* DNS Preset Pills */}
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-            {dnsPresets.map((preset) => {
+            {localizedDnsPresets.map((preset) => {
               const active = settings.dnsPresetId === preset.id;
               return (
                 <button
@@ -923,7 +966,7 @@ export function ProfilesView({
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-1">
               <div>
                 <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">
-                  IPv4 Adresi
+                  {tr("IPv4 Adresi", "IPv4 Address")}
                 </label>
                 <input
                   type="text"
@@ -951,7 +994,7 @@ export function ProfilesView({
               </div>
               <div>
                 <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">
-                  IPv6 Adresi (Opsiyonel)
+                  {tr("IPv6 Adresi (Opsiyonel)", "IPv6 Address (Optional)")}
                 </label>
                 <input
                   type="text"
@@ -985,18 +1028,20 @@ export function ProfilesView({
       {/* Persistent Live Command Preview across all sub-tabs */}
       <div className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 p-4 space-y-2">
         <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
-          <span className="font-medium">Canlı Komut Önizlemesi</span>
+          <span className="font-medium">
+            {tr("Canlı Komut Önizlemesi", "Live Command Preview")}
+          </span>
           <button
             onClick={handleCopy}
             className="inline-flex items-center gap-1 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
           >
             {copied ? (
               <>
-                <Check className="w-3.5 h-3.5" /> Kopyalandı
+                <Check className="w-3.5 h-3.5" /> {tr("Kopyalandı", "Copied")}
               </>
             ) : (
               <>
-                <Copy className="w-3.5 h-3.5" /> Kopyala
+                <Copy className="w-3.5 h-3.5" /> {tr("Kopyala", "Copy")}
               </>
             )}
           </button>

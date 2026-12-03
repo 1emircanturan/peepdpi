@@ -37,17 +37,18 @@ interface BugReportViewProps {
 
 const CATEGORIES: Array<{
   id: BugReportCategory;
-  label: string;
+  labelTr: string;
+  labelEn: string;
   icon: typeof Bug;
 }> = [
-  { id: "connection", label: "Bağlantı / DPI", icon: Wifi },
-  { id: "service", label: "Windows Servisi", icon: Server },
-  { id: "dns", label: "DNS Ayarları", icon: Globe2 },
-  { id: "driver", label: "WinDivert / AV", icon: ShieldAlert },
-  { id: "updater", label: "Güncelleyici", icon: Download },
-  { id: "permission", label: "Yetki / UAC", icon: Lock },
-  { id: "ui", label: "Arayüz / Tepsi", icon: Monitor },
-  { id: "other", label: "Diğer", icon: Bug },
+  { id: "connection", labelTr: "Bağlantı / DPI", labelEn: "Connection / DPI", icon: Wifi },
+  { id: "service", labelTr: "Windows Servisi", labelEn: "Windows Service", icon: Server },
+  { id: "dns", labelTr: "DNS Ayarları", labelEn: "DNS Settings", icon: Globe2 },
+  { id: "driver", labelTr: "WinDivert / AV", labelEn: "WinDivert / AV", icon: ShieldAlert },
+  { id: "updater", labelTr: "Güncelleyici", labelEn: "Updater", icon: Download },
+  { id: "permission", labelTr: "Yetki / UAC", labelEn: "Privileges / UAC", icon: Lock },
+  { id: "ui", labelTr: "Arayüz / Tepsi", labelEn: "UI / System Tray", icon: Monitor },
+  { id: "other", labelTr: "Diğer", labelEn: "Other", icon: Bug },
 ];
 
 function ToggleSwitch({
@@ -74,7 +75,7 @@ export function BugReportView({
   onOpenExternal,
   onNotify,
 }: BugReportViewProps) {
-  const { tr } = useI18n();
+  const { isEn, tr } = useI18n();
   const [loading, setLoading] = useState(true);
   const [suggestion, setSuggestion] = useState<BugReportSuggestion | null>(
     null
@@ -104,18 +105,32 @@ export function BugReportView({
         setSuggestion(res);
         setCategory(res.category);
         if (overwriteFields) {
-          setTitle(res.suggestedTitle);
-          setDescription(res.suggestedDescription);
+          if (isEn && !res.autoDetected) {
+            const catMeta = CATEGORIES.find((c) => c.id === res.category);
+            setTitle(`[${catMeta?.labelEn ?? "Issue"}] Brief summary of the issue`);
+            setDescription(
+              "Describe the issue you experienced:\n\n**Steps to Reproduce:**\n1. \n2. \n\n**Expected Behavior:**\n"
+            );
+          } else {
+            setTitle(res.suggestedTitle);
+            setDescription(res.suggestedDescription);
+          }
           setUserEdited(false);
           setPreviewMarkdown(null);
         }
       } catch (e) {
-        onNotify("error", `Sistem hata analizi yapılamadı: ${String(e)}`);
+        onNotify(
+          "error",
+          tr(
+            `Sistem hata analizi yapılamadı: ${String(e)}`,
+            `Failed to analyze system diagnostics: ${String(e)}`
+          )
+        );
       } finally {
         setLoading(false);
       }
     },
-    [onNotify]
+    [isEn, onNotify, tr]
   );
 
   useEffect(() => {
@@ -161,7 +176,10 @@ export function BugReportView({
       await navigator.clipboard.writeText(built.markdownBody);
       setCopiedReport(true);
       setTimeout(() => setCopiedReport(false), 1800);
-      onNotify("success", "Hata raporu panoya kopyalandı.");
+      onNotify(
+        "success",
+        tr("Hata raporu panoya kopyalandı.", "Bug report copied to clipboard.")
+      );
     } catch (e) {
       onNotify("error", String(e));
     }
@@ -174,8 +192,14 @@ export function BugReportView({
       onNotify(
         "success",
         built.truncatedForUrl
-          ? "Hata raporu GitHub'da açıldı (uzun loglar URL sınırına göre kırpıldı; tam metni kopyalayabilirsiniz)."
-          : "Hata raporu ön izleme için GitHub'da açıldı. İnceleyip gönderebilirsiniz."
+          ? tr(
+              "Hata raporu GitHub'da açıldı (uzun loglar URL sınırına göre kırpıldı; tam metni kopyalayabilirsiniz).",
+              "Bug report opened on GitHub (long logs truncated for URL limit; you can copy the full text)."
+            )
+          : tr(
+              "Hata raporu ön izleme için GitHub'da açıldı. İnceleyip gönderebilirsiniz.",
+              "Bug report opened on GitHub for preview. Review and submit when ready."
+            )
       );
     } catch (e) {
       onNotify("error", String(e));
@@ -228,15 +252,16 @@ export function BugReportView({
         <ShieldCheck className="w-5 h-5 shrink-0 mt-0.5" />
         <div className="text-xs leading-relaxed space-y-1">
           <div className="font-semibold">
-            Telemetri Yok · Otomatik Veri Gönderimi Yok
+            {tr(
+              "Telemetri Yok · Otomatik Veri Gönderimi Yok",
+              "Zero Telemetry · No Automatic Data Transmission"
+            )}
           </div>
           <p className="opacity-85 text-[11.5px]">
-            peepDPI arka planda hiçbir veri, istatistik veya hata kaydı
-            göndermez. Aşağıdaki butona tıkladığınızda raporunuz{" "}
-            <strong>yalnızca ön izleme için tarayıcınızda GitHub üzerinde</strong>{" "}
-            açılır; göndermeden önce her satırı kontrol edip düzenleyebilirsiniz.
-            GitHub Issues yalnızca bu uygulama içi menüden gelen imzalı
-            raporları kabul eder.
+            {tr(
+              "peepDPI arka planda hiçbir veri, istatistik veya hata kaydı göndermez. Aşağıdaki butona tıkladığınızda raporunuz yalnızca ön izleme için tarayıcınızda GitHub üzerinde açılır; göndermeden önce her satırı kontrol edip düzenleyebilirsiniz. GitHub Issues yalnızca bu uygulama içi menüden gelen imzalı raporları kabul eder.",
+              "peepDPI never sends analytics, statistics, or crash logs in the background. Clicking below opens your draft on GitHub in your browser for review only—you can inspect and edit every line before submitting. GitHub Issues only accepts verified reports signed by this in-app menu."
+            )}
           </p>
         </div>
       </div>
@@ -251,12 +276,17 @@ export function BugReportView({
               <AlertCircle className="w-4 h-4 text-zinc-500 shrink-0" />
             )}
             <span className="text-zinc-700 dark:text-zinc-300">
-              {suggestion.detectedIssueSummary}
+              {suggestion.autoDetected
+                ? suggestion.detectedIssueSummary
+                : tr(
+                    "Sistemde aktif bir hata kaydı algılanmadı; kategoriye göre başlık ve açıklama şablonu hazırlandı.",
+                    "No active error logs detected; prepared a clean template based on the selected category."
+                  )}
             </span>
           </div>
           {suggestion.autoDetected && (
             <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 shrink-0">
-              Otomatik Algılandı
+              {tr("Otomatik Algılandı", "Auto-Detected")}
             </span>
           )}
         </div>
@@ -267,11 +297,13 @@ export function BugReportView({
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
-              Hata Kategorisi
+              {tr("Hata Kategorisi", "Issue Category")}
             </h3>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-              Sistem hatasına göre otomatik seçilir; farklı bir kategori
-              seçtiğinizde başlık ve açıklama ona göre uyarlanır.
+              {tr(
+                "Sistem hatasına göre otomatik seçilir; farklı bir kategori seçtiğinizde başlık ve açıklama ona göre uyarlanır.",
+                "Auto-selected from local diagnostics; choosing another category adjusts the draft template."
+              )}
             </p>
           </div>
           {userEdited && (
@@ -279,7 +311,7 @@ export function BugReportView({
               onClick={() => loadSuggestion(category, true)}
               className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white underline cursor-pointer shrink-0"
             >
-              Şablonu Sıfırla
+              {tr("Şablonu Sıfırla", "Reset Template")}
             </button>
           )}
         </div>
@@ -299,7 +331,7 @@ export function BugReportView({
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{cat.label}</span>
+                <span className="truncate">{tr(cat.labelTr, cat.labelEn)}</span>
               </button>
             );
           })}
@@ -310,7 +342,7 @@ export function BugReportView({
       <section className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 p-5 space-y-4">
         <div>
           <label className="block text-xs font-semibold text-zinc-950 dark:text-white mb-1.5">
-            Başlık
+            {tr("Başlık", "Title")}
           </label>
           <input
             type="text"
@@ -320,14 +352,14 @@ export function BugReportView({
               setUserEdited(true);
               setPreviewMarkdown(null);
             }}
-            placeholder="[Bağlantı] Kısa hata özeti"
+            placeholder={tr("[Bağlantı] Kısa hata özeti", "[Connection] Brief issue summary")}
             className="w-full bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white"
           />
         </div>
 
         <div>
           <label className="block text-xs font-semibold text-zinc-950 dark:text-white mb-1.5">
-            Açıklama & Yeniden Üretme Adımları
+            {tr("Açıklama & Yeniden Üretme Adımları", "Description & Steps to Reproduce")}
           </label>
           <textarea
             rows={8}
@@ -337,7 +369,10 @@ export function BugReportView({
               setUserEdited(true);
               setPreviewMarkdown(null);
             }}
-            placeholder="Yaşadığınız sorunu ve adımları kısaca açıklayın..."
+            placeholder={tr(
+              "Yaşadığınız sorunu ve adımları kısaca açıklayın...",
+              "Briefly describe the issue and steps to reproduce..."
+            )}
             className="w-full bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs font-mono leading-relaxed text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white resize-y"
           />
         </div>
@@ -347,10 +382,13 @@ export function BugReportView({
       <section className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800">
         <div className="px-5 py-3.5 flex items-center justify-between">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-            İsteğe Bağlı Ekler (Varsayılan Kapalı)
+            {tr("İsteğe Bağlı Ekler (Varsayılan Kapalı)", "Optional Attachments (Off by Default)")}
           </h3>
           <span className="text-[11px] text-zinc-500">
-            Kullanıcı yolları (`C:\Users\&lt;USER&gt;`) otomatik maskelenir
+            {tr(
+              "Kullanıcı yolları (`C:\\Users\\<USER>`) otomatik maskelenir",
+              "User paths (`C:\\Users\\<USER>`) are masked automatically"
+            )}
           </span>
         </div>
 
@@ -359,11 +397,13 @@ export function BugReportView({
           <div className="flex items-center justify-between gap-4">
             <div>
               <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
-                Sistem Tanı Özetini Rapora Ekle
+                {tr("Sistem Tanı Özetini Rapora Ekle", "Attach System Diagnostics Summary")}
               </h4>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                Yetki, WinDivert sürücüsü, servis durumu ve algılanan antivirüs
-                bilgisini anonim olarak ekler.
+                {tr(
+                  "Yetki, WinDivert sürücüsü, servis durumu ve algılanan antivirüs bilgisini anonim olarak ekler.",
+                  "Anonymously attaches privilege level, WinDivert driver, service state, and detected antivirus info."
+                )}
               </p>
             </div>
             <ToggleSwitch
@@ -386,7 +426,7 @@ export function BugReportView({
                 ) : (
                   <ChevronDown className="w-3.5 h-3.5" />
                 )}
-                Eklenecek tanı satırlarını gör (
+                {tr("Eklenecek tanı satırlarını gör", "Preview diagnostics lines")} (
                 {suggestion.diagnosticsSummaryLines.length})
               </button>
               {showDiagPreview && (
@@ -406,18 +446,20 @@ export function BugReportView({
             <div>
               <div className="flex items-center gap-2">
                 <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">
-                  Hata Loglarını Rapora Ekle
+                  {tr("Hata Loglarını Rapora Ekle", "Attach Session Logs")}
                 </h4>
                 {suggestion && (
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400">
-                    {suggestion.errorLogCount} hata/uyarı ·{" "}
-                    {suggestion.totalLogCount} toplam
+                    {suggestion.errorLogCount} {tr("hata/uyarı", "errors/warns")} ·{" "}
+                    {suggestion.totalLogCount} {tr("toplam", "total")}
                   </span>
                 )}
               </div>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                Sorunun daha hızlı çözülmesi için isterseniz oturum loglarını
-                rapora dahil edebilirsiniz.
+                {tr(
+                  "Sorunun daha hızlı çözülmesi için isterseniz oturum loglarını rapora dahil edebilirsiniz.",
+                  "Optionally include sanitized session logs to help diagnose the problem faster."
+                )}
               </p>
             </div>
             <ToggleSwitch
@@ -443,7 +485,7 @@ export function BugReportView({
                       : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white"
                   }`}
                 >
-                  Yalnızca Hata & Uyarılar ({suggestion?.errorLogCount ?? 0})
+                  {tr("Yalnızca Hata & Uyarılar", "Errors & Warnings Only")} ({suggestion?.errorLogCount ?? 0})
                 </button>
                 <button
                   onClick={() => {
@@ -456,7 +498,7 @@ export function BugReportView({
                       : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white"
                   }`}
                 >
-                  Son 30 Log Kaydı (
+                  {tr("Son 30 Log Kaydı", "Last 30 Log Entries")} (
                   {Math.min(30, suggestion?.totalLogCount ?? 0)})
                 </button>
               </div>
@@ -471,8 +513,8 @@ export function BugReportView({
                   ) : (
                     <ChevronDown className="w-3.5 h-3.5" />
                   )}
-                  Eklenecek maskelenmiş logları incele ({activeLogLines.length}{" "}
-                  satır)
+                  {tr("Eklenecek maskelenmiş logları incele", "Inspect masked log lines")} ({activeLogLines.length}{" "}
+                  {tr("satır", "lines")})
                 </button>
 
                 {showLogPreview && (
@@ -485,7 +527,10 @@ export function BugReportView({
                       ))
                     ) : (
                       <div className="text-zinc-500">
-                        Seçili kapsamda log kaydı bulunmuyor.
+                        {tr(
+                          "Seçili kapsamda log kaydı bulunmuyor.",
+                          "No log entries in the selected scope."
+                        )}
                       </div>
                     )}
                   </div>
@@ -502,13 +547,13 @@ export function BugReportView({
           <div className="flex items-center justify-between text-xs">
             <span className="inline-flex items-center gap-1.5 font-semibold text-zinc-950 dark:text-white">
               <FileText className="w-3.5 h-3.5" />
-              GitHub&apos;da Açılacak Rapor Önizlemesi
+              {tr("GitHub'da Açılacak Rapor Önizlemesi", "GitHub Report Preview")}
             </span>
             <button
               onClick={() => setPreviewMarkdown(null)}
               className="text-[11px] text-zinc-500 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
             >
-              Gizle
+              {tr("Gizle", "Hide")}
             </button>
           </div>
           <pre className="rounded-xl bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 p-3 font-mono text-[11px] text-zinc-800 dark:text-zinc-200 whitespace-pre-wrap break-words max-h-72 overflow-y-auto">
@@ -530,7 +575,9 @@ export function BugReportView({
             ) : (
               <Eye className="w-3.5 h-3.5" />
             )}
-            {previewMarkdown ? "Önizlemeyi Gizle" : "Tam Raporu Önizle"}
+            {previewMarkdown
+              ? tr("Önizlemeyi Gizle", "Hide Preview")
+              : tr("Tam Raporu Önizle", "Preview Full Report")}
           </button>
 
           <button
@@ -540,11 +587,11 @@ export function BugReportView({
           >
             {copiedReport ? (
               <>
-                <Check className="w-3.5 h-3.5" /> Kopyalandı
+                <Check className="w-3.5 h-3.5" /> {tr("Kopyalandı", "Copied")}
               </>
             ) : (
               <>
-                <Copy className="w-3.5 h-3.5" /> Panoya Kopyala
+                <Copy className="w-3.5 h-3.5" /> {tr("Panoya Kopyala", "Copy to Clipboard")}
               </>
             )}
           </button>
@@ -560,15 +607,17 @@ export function BugReportView({
           ) : (
             <ExternalLink className="w-3.5 h-3.5" />
           )}
-          GitHub&apos;da Hata Raporunu Aç
+          {tr("GitHub'da Hata Raporunu Aç", "Open Bug Report on GitHub")}
         </button>
       </div>
 
       {/* Security Advisory Notice */}
       <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500">
         <span>
-          Güvenlik açığı bildiriyorsanız herkese açık Issue yerine özel güvenlik
-          kanalını kullanın.
+          {tr(
+            "Güvenlik açığı bildiriyorsanız herkese açık Issue yerine özel güvenlik kanalını kullanın.",
+            "If reporting a security vulnerability, please use the private disclosure channel instead of public issues."
+          )}
         </span>
         <button
           onClick={() =>
@@ -576,7 +625,7 @@ export function BugReportView({
           }
           className="inline-flex items-center gap-1 font-semibold text-zinc-800 dark:text-zinc-200 hover:underline cursor-pointer"
         >
-          Özel Güvenlik Bildirimi
+          {tr("Özel Güvenlik Bildirimi", "Private Security Advisory")}
           <ExternalLink className="w-3 h-3" />
         </button>
       </div>

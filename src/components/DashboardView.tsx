@@ -17,7 +17,12 @@ import {
   XCircle,
   Zap,
 } from "lucide-react";
-import { localizeProfile, useI18n } from "../i18n";
+import {
+  localizeDetailText,
+  localizeProfile,
+  localizeServiceState,
+  useI18n,
+} from "../i18n";
 import type {
   AppSettings,
   AppStatus,
@@ -271,9 +276,10 @@ export function DashboardView({
                   "Windows Service Active in Background"
                 )
               : isServiceMode
-              ? `${tr("Servis Durumu", "Service Status")}: ${
-                  status?.service.stateText ?? tr("Kurulu Değil", "Not Installed")
-                }`
+              ? `${tr("Servis Durumu", "Service Status")}: ${localizeServiceState(
+                  status?.service.stateText,
+                  lang
+                )}`
               : tr("DPI Atlatma Pasif", "DPI Bypass Idle")}
           </div>
 
@@ -470,7 +476,9 @@ export function DashboardView({
               ) : (
                 <XCircle className="w-4 h-4 shrink-0" />
               )}
-              <span className="truncate font-medium">{probeResult.detail}</span>
+              <span className="truncate font-medium">
+                {localizeDetailText(probeResult.detail, lang)}
+              </span>
             </div>
           )}
         </div>

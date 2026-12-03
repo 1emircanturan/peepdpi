@@ -60,20 +60,16 @@ $MakePri = Join-Path $SdkDir "makepri.exe"
 $SignTool = Join-Path $SdkDir "signtool.exe"
 Write-Host "Windows SDK bulundu: $SdkDir"
 
-# 4. Build Frontend + Store-mode Rust binary
+# 4. Build Frontend + Store-mode Rust binary via Tauri CLI (ensures embedded frontendDist, NO devUrl/localhost!)
 if (-not $SkipBuild) {
-  Write-Host "[1/4] Frontend derleniyor (npm.cmd run build)..."
+  Write-Host "[1/3] Frontend ve Rust Store sürümü derleniyor (tauri build --no-bundle --features store)..."
   Push-Location $Root
   try {
-    & npm.cmd run build
-    if ($LASTEXITCODE -ne 0) { throw "Frontend derlemesi başarısız." }
+    & npm.cmd run tauri build -- --no-bundle --features store
+    if ($LASTEXITCODE -ne 0) { throw "Tauri Store derlemesi başarısız." }
   } finally {
     Pop-Location
   }
-
-  Write-Host "[2/4] Rust Store sürümü derleniyor (cargo build --release --features store)..."
-  & cargo build --manifest-path $CargoToml --release --features store
-  if ($LASTEXITCODE -ne 0) { throw "Rust Store derlemesi başarısız." }
 }
 
 $ExePath = Join-Path $Root "src-tauri\target\release\peepdpi.exe"

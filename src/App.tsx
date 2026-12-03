@@ -13,7 +13,13 @@ import { SettingsView } from "./components/SettingsView";
 import { Sidebar } from "./components/Sidebar";
 import { Titlebar } from "./components/Titlebar";
 import { IS_GLOBAL_EDITION } from "./changelog";
-import { LanguageProvider, localizeProfile, resolveLanguage } from "./i18n";
+import {
+  LanguageProvider,
+  localizeBackendMessage,
+  localizeDohStatus,
+  localizeProfile,
+  resolveLanguage,
+} from "./i18n";
 import type {
   AppSettings,
   AppStatus,
@@ -208,6 +214,16 @@ export default function App() {
     }
   }, [resolvedTheme]);
 
+  const resolvedLang = resolveLanguage(
+    settings.language,
+    status?.edition || (IS_GLOBAL_EDITION ? "global" : "turkey")
+  );
+  const tr = useCallback(
+    (turkish: string, english: string) =>
+      resolvedLang === "en" ? english : turkish,
+    [resolvedLang]
+  );
+
   const showToast = useCallback(
     (kind: "success" | "error", message: string) => {
       const id = Date.now();
@@ -298,11 +314,20 @@ export default function App() {
           if (!silent) {
             showToast(
               "success",
-              `Yeni sürüm bulundu: ${res.latestVersion}`
+              tr(
+                `Yeni sürüm bulundu: ${res.latestVersion}`,
+                `New release found: ${res.latestVersion}`
+              )
             );
           }
         } else if (!silent) {
-          showToast("success", `peepDPI güncel (${res.currentVersion}).`);
+          showToast(
+            "success",
+            tr(
+              `peepDPI güncel (${res.currentVersion}).`,
+              `peepDPI is up to date (${res.currentVersion}).`
+            )
+          );
         }
       } catch (e) {
         if (!silent) {
@@ -312,7 +337,7 @@ export default function App() {
         setCheckingUpdate(false);
       }
     },
-    [showToast]
+    [showToast, tr]
   );
 
   const handleInstallUpdate = useCallback(
@@ -326,7 +351,7 @@ export default function App() {
         downloaded: 0,
         total: null,
         percent: 0,
-        status: "Bağlanılıyor...",
+        status: tr("Bağlanılıyor...", "Connecting..."),
       });
       try {
         await api.downloadAndInstallUpdate(
@@ -340,7 +365,7 @@ export default function App() {
         setDownloadProgress(null);
       }
     },
-    [showToast]
+    [showToast, tr]
   );
 
   const handleOpenExternal = useCallback(
@@ -389,7 +414,13 @@ export default function App() {
         const preview = await api.previewCommand(merged.selectedProfileId);
         setCommandPreview(preview);
       } catch (e) {
-        showToast("error", `Başlangıç verileri yüklenemedi: ${String(e)}`);
+        showToast(
+          "error",
+          tr(
+            `Başlangıç verileri yüklenemedi: ${String(e)}`,
+            `Failed to load initial data: ${String(e)}`
+          )
+        );
       }
 
       refreshDiagnostics();
@@ -462,13 +493,19 @@ export default function App() {
         const merged = mergeSettings(next);
         setSettings(merged);
         await refreshProfiles(merged.selectedProfileId);
-        showToast("success", `Özel profil kaydedildi: ${profile.name}`);
+        showToast(
+          "success",
+          tr(
+            `Özel profil kaydedildi: ${profile.name}`,
+            `Custom profile saved: ${profile.name}`
+          )
+        );
       } catch (e) {
         showToast("error", String(e));
         throw e;
       }
     },
-    [refreshProfiles, showToast]
+    [refreshProfiles, showToast, tr]
   );
 
   const handleDeleteCustomProfile = useCallback(
@@ -478,12 +515,15 @@ export default function App() {
         const merged = mergeSettings(next);
         setSettings(merged);
         await refreshProfiles(merged.selectedProfileId);
-        showToast("success", "Özel profil silindi.");
+        showToast(
+          "success",
+          tr("Özel profil silindi.", "Custom profile deleted.")
+        );
       } catch (e) {
         showToast("error", String(e));
       }
     },
-    [refreshProfiles, showToast]
+    [refreshProfiles, showToast, tr]
   );
 
   const handleToggleAutostart = useCallback(
@@ -494,14 +534,20 @@ export default function App() {
         showToast(
           "success",
           enabled
-            ? "Windows başlangıcında otomatik başlatma etkinleştirildi."
-            : "Windows başlangıcında otomatik başlatma kapatıldı."
+            ? tr(
+                "Windows başlangıcında otomatik başlatma etkinleştirildi.",
+                "Auto-start with Windows enabled."
+              )
+            : tr(
+                "Windows başlangıcında otomatik başlatma kapatıldı.",
+                "Auto-start with Windows disabled."
+              )
         );
       } catch (e) {
         showToast("error", String(e));
       }
     },
-    [showToast]
+    [showToast, tr]
   );
 
   const handleToggleConnect = useCallback(async () => {
@@ -511,28 +557,52 @@ export default function App() {
         if (status?.service.running) {
           const st = await api.stopService();
           setStatus(st);
-          showToast("success", "peepDPI Windows servisi durduruldu.");
+          showToast(
+            "success",
+            tr(
+              "peepDPI Windows servisi durduruldu.",
+              "peepDPI Windows Service stopped."
+            )
+          );
         } else if (status?.service.installed) {
           const st = await api.startService();
           setStatus(st);
-          showToast("success", "peepDPI Windows servisi başlatıldı.");
+          showToast(
+            "success",
+            tr(
+              "peepDPI Windows servisi başlatıldı.",
+              "peepDPI Windows Service started."
+            )
+          );
         } else {
           const st = await api.installService(settings.selectedProfileId);
           setStatus(st);
           showToast(
             "success",
-            "Windows servisi kuruldu ve otomatik başlangıç aktif edildi."
+            tr(
+              "Windows servisi kuruldu ve otomatik başlangıç aktif edildi.",
+              "Windows Service installed and auto-start enabled."
+            )
           );
         }
       } else {
         if (status?.instantRunning) {
           const st = await api.stopInstant();
           setStatus(st);
-          showToast("success", "peepDPI durduruldu.");
+          showToast(
+            "success",
+            tr("peepDPI durduruldu.", "peepDPI stopped.")
+          );
         } else {
           const st = await api.startInstant(settings.selectedProfileId);
           setStatus(st);
-          showToast("success", "peepDPI anlık modda başlatıldı.");
+          showToast(
+            "success",
+            tr(
+              "peepDPI anlık modda başlatıldı.",
+              "peepDPI started in Instant Mode."
+            )
+          );
         }
       }
     } catch (e) {
@@ -540,7 +610,7 @@ export default function App() {
     } finally {
       setBusy(false);
     }
-  }, [settings, status, showToast]);
+  }, [settings, status, showToast, tr]);
 
   const handleApplyAndConnect = useCallback(
     async (profileId: string) => {
@@ -554,14 +624,20 @@ export default function App() {
             : await api.startInstant(profileId);
         setStatus(st);
         setActiveTab("dashboard");
-        showToast("success", "Profil uygulandı ve bağlantı başlatıldı.");
+        showToast(
+          "success",
+          tr(
+            "Profil uygulandı ve bağlantı başlatıldı.",
+            "Profile applied and connection started."
+          )
+        );
       } catch (e) {
         showToast("error", String(e));
       } finally {
         setBusy(false);
       }
     },
-    [handleUpdateSettings, settings, showToast]
+    [handleUpdateSettings, settings, showToast, tr]
   );
 
   const handleInstallService = useCallback(async () => {
@@ -569,39 +645,57 @@ export default function App() {
     try {
       const st = await api.installService(settings.selectedProfileId);
       setStatus(st);
-      showToast("success", "peepDPI Windows servisi kuruldu ve başlatıldı.");
+      showToast(
+        "success",
+        tr(
+          "peepDPI Windows servisi kuruldu ve başlatıldı.",
+          "peepDPI Windows Service installed and started."
+        )
+      );
     } catch (e) {
       showToast("error", String(e));
     } finally {
       setBusy(false);
     }
-  }, [settings.selectedProfileId, showToast]);
+  }, [settings.selectedProfileId, showToast, tr]);
 
   const handleStartService = useCallback(async () => {
     setBusy(true);
     try {
       const st = await api.startService();
       setStatus(st);
-      showToast("success", "peepDPI Windows servisi başlatıldı.");
+      showToast(
+        "success",
+        tr(
+          "peepDPI Windows servisi başlatıldı.",
+          "peepDPI Windows Service started."
+        )
+      );
     } catch (e) {
       showToast("error", String(e));
     } finally {
       setBusy(false);
     }
-  }, [showToast]);
+  }, [showToast, tr]);
 
   const handleStopService = useCallback(async () => {
     setBusy(true);
     try {
       const st = await api.stopService();
       setStatus(st);
-      showToast("success", "peepDPI Windows servisi durduruldu.");
+      showToast(
+        "success",
+        tr(
+          "peepDPI Windows servisi durduruldu.",
+          "peepDPI Windows Service stopped."
+        )
+      );
     } catch (e) {
       showToast("error", String(e));
     } finally {
       setBusy(false);
     }
-  }, [showToast]);
+  }, [showToast, tr]);
 
   const handleRemoveService = useCallback(async () => {
     setBusy(true);
@@ -611,14 +705,17 @@ export default function App() {
       refreshDiagnostics();
       showToast(
         "success",
-        "GoodbyeDPI ve WinDivert servisleri sistemden temizlendi."
+        tr(
+          "GoodbyeDPI ve WinDivert servisleri sistemden temizlendi.",
+          "GoodbyeDPI and WinDivert services removed cleanly."
+        )
       );
     } catch (e) {
       showToast("error", String(e));
     } finally {
       setBusy(false);
     }
-  }, [refreshDiagnostics, showToast]);
+  }, [refreshDiagnostics, showToast, tr]);
 
   const handleRelaunchAdmin = useCallback(async () => {
     try {
@@ -661,8 +758,14 @@ export default function App() {
         showToast(
           working > 0 ? "success" : "error",
           working > 0
-            ? `Test tamamlandı: ${working} çalışan profil bulundu.`
-            : "Test tamamlandı: Hiçbir profil hedeflere ulaşamadı."
+            ? tr(
+                `Test tamamlandı: ${working} çalışan profil bulundu.`,
+                `Benchmark complete: ${working} working profiles found.`
+              )
+            : tr(
+                "Test tamamlandı: Hiçbir profil hedeflere ulaşamadı.",
+                "Benchmark complete: No profile reached the targets."
+              )
         );
       } catch (e) {
         showToast("error", String(e));
@@ -671,7 +774,7 @@ export default function App() {
         refreshStatus();
       }
     },
-    [handleUpdateSettings, refreshStatus, settings, showToast]
+    [handleUpdateSettings, refreshStatus, settings, showToast, tr]
   );
 
   const handleCancelAutoTest = useCallback(async () => {
@@ -682,36 +785,36 @@ export default function App() {
     async (adapterName: string, primary: string, secondary?: string) => {
       try {
         const msg = await api.applyAdapterDns(adapterName, primary, secondary);
-        showToast("success", msg);
+        showToast("success", localizeBackendMessage(msg, resolvedLang));
         await refreshAdapters();
       } catch (e) {
         showToast("error", String(e));
       }
     },
-    [refreshAdapters, showToast]
+    [refreshAdapters, resolvedLang, showToast]
   );
 
   const handleResetAdapterDns = useCallback(
     async (adapterName: string) => {
       try {
         const msg = await api.resetAdapterDns(adapterName);
-        showToast("success", msg);
+        showToast("success", localizeBackendMessage(msg, resolvedLang));
         await refreshAdapters();
       } catch (e) {
         showToast("error", String(e));
       }
     },
-    [refreshAdapters, showToast]
+    [refreshAdapters, resolvedLang, showToast]
   );
 
   const handleFlushDns = useCallback(async () => {
     try {
       const msg = await api.flushDns();
-      showToast("success", msg);
+      showToast("success", localizeBackendMessage(msg, resolvedLang));
     } catch (e) {
       showToast("error", String(e));
     }
-  }, [showToast]);
+  }, [resolvedLang, showToast]);
 
   const handleApplyAdapterDoh = useCallback(
     async (
@@ -725,26 +828,26 @@ export default function App() {
           providerId,
           allowFallback
         );
-        showToast("success", msg);
+        showToast("success", localizeBackendMessage(msg, resolvedLang));
         await refreshAdapters();
       } catch (e) {
         showToast("error", String(e));
       }
     },
-    [refreshAdapters, showToast]
+    [refreshAdapters, resolvedLang, showToast]
   );
 
   const handleDisableAdapterDoh = useCallback(
     async (providerId?: string | null) => {
       try {
         const msg = await api.disableAdapterDoh(providerId);
-        showToast("success", msg);
+        showToast("success", localizeBackendMessage(msg, resolvedLang));
         await refreshAdapters();
       } catch (e) {
         showToast("error", String(e));
       }
     },
-    [refreshAdapters, showToast]
+    [refreshAdapters, resolvedLang, showToast]
   );
 
   const handleRunDnsBenchmark = useCallback(async () => {
@@ -756,30 +859,42 @@ export default function App() {
       if (best) {
         showToast(
           "success",
-          `En hızlı DNS: ${best.name} (${best.latencyMs} ms)`
+          tr(
+            `En hızlı DNS: ${best.name} (${best.latencyMs} ms)`,
+            `Fastest DNS: ${best.name} (${best.latencyMs} ms)`
+          )
         );
       } else {
-        showToast("error", "DNS hız testi yanıt alamadı.");
+        showToast(
+          "error",
+          tr("DNS hız testi yanıt alamadı.", "DNS speed benchmark received no replies.")
+        );
       }
     } catch (e) {
       showToast("error", String(e));
     } finally {
       setDnsBenchLoading(false);
     }
-  }, [showToast]);
+  }, [showToast, tr]);
 
   const handleDetectIsp = useCallback(async () => {
     setDetectingIsp(true);
     try {
       const res = await api.detectIsp();
       setIspResult(res);
-      showToast("success", `İSS: ${res.isp} → ${res.recommendedProfileName}`);
+      showToast(
+        "success",
+        tr(
+          `İSS: ${res.isp} → ${res.recommendedProfileName}`,
+          `ISP: ${res.isp} → ${res.recommendedProfileName}`
+        )
+      );
     } catch (e) {
       showToast("error", String(e));
     } finally {
       setDetectingIsp(false);
     }
-  }, [showToast]);
+  }, [showToast, tr]);
 
   const handleToggleDefenderExclusion = useCallback(
     async (add: boolean) => {
@@ -790,8 +905,14 @@ export default function App() {
         showToast(
           "success",
           add
-            ? "peepDPI motor klasörü Windows Defender dışlama listesine eklendi."
-            : "peepDPI motor klasörü Windows Defender dışlama listesinden kaldırıldı."
+            ? tr(
+                "peepDPI motor klasörü Windows Defender dışlama listesine eklendi.",
+                "peepDPI engine folder added to Windows Defender exclusions."
+              )
+            : tr(
+                "peepDPI motor klasörü Windows Defender dışlama listesinden kaldırıldı.",
+                "peepDPI engine folder removed from Windows Defender exclusions."
+              )
         );
       } catch (e) {
         showToast("error", String(e));
@@ -799,7 +920,7 @@ export default function App() {
         setDefenderBusy(false);
       }
     },
-    [showToast]
+    [showToast, tr]
   );
 
   const handleRunEmergencyRecovery = useCallback(async () => {
@@ -810,8 +931,14 @@ export default function App() {
       showToast(
         report.allOk ? "success" : "error",
         report.allOk
-          ? "Acil Ağ Kurtarma tamamlandı: tüm servisler ve DNS ayarları sıfırlandı."
-          : "Acil Ağ Kurtarma kısmen tamamlandı; adımları kontrol edin."
+          ? tr(
+              "Acil Ağ Kurtarma tamamlandı: tüm servisler ve DNS ayarları sıfırlandı.",
+              "Emergency Network Recovery completed: services and DNS reset cleanly."
+            )
+          : tr(
+              "Acil Ağ Kurtarma kısmen tamamlandı; adımları kontrol edin.",
+              "Emergency Network Recovery partially completed; review steps below."
+            )
       );
       await Promise.all([
         refreshStatus(),
@@ -823,7 +950,7 @@ export default function App() {
     } finally {
       setRecoveryBusy(false);
     }
-  }, [refreshAdapters, refreshDiagnostics, refreshStatus, showToast]);
+  }, [refreshAdapters, refreshDiagnostics, refreshStatus, showToast, tr]);
 
   const handleCompleteOnboarding = useCallback(
     async (options: {
@@ -872,17 +999,29 @@ export default function App() {
           const st = await api.startInstant(options.selectedProfileId);
           setStatus(st);
           setActiveTab("dashboard");
-          showToast("success", "Kurulum tamamlandı ve peepDPI bağlandı!");
+          showToast(
+            "success",
+            tr(
+              "Kurulum tamamlandı ve peepDPI bağlandı!",
+              "Setup completed and peepDPI is now connected!"
+            )
+          );
         } catch (e) {
           showToast("error", String(e));
         } finally {
           setBusy(false);
         }
       } else {
-        showToast("success", "İlk kurulum tercihleri kaydedildi.");
+        showToast(
+          "success",
+          tr(
+            "İlk kurulum tercihleri kaydedildi.",
+            "Setup wizard preferences saved."
+          )
+        );
       }
     },
-    [adapters, handleUpdateSettings, refreshAdapters, settings, showToast, status]
+    [adapters, handleUpdateSettings, refreshAdapters, settings, showToast, status, tr]
   );
 
   const handleDismissOnboarding = useCallback(async () => {
@@ -895,11 +1034,11 @@ export default function App() {
   const handleSendTestNotification = useCallback(async () => {
     try {
       const msg = await api.sendTestNotification();
-      showToast("success", msg);
+      showToast("success", localizeBackendMessage(msg, resolvedLang));
     } catch (e) {
       showToast("error", String(e));
     }
-  }, [showToast]);
+  }, [resolvedLang, showToast]);
 
   const handleExportSettings = useCallback(async () => {
     try {
@@ -907,21 +1046,28 @@ export default function App() {
       const blob = new Blob([json], { type: "application/json;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const stamp = new Date().toISOString().slice(0, 10);
+      const fileName =
+        resolvedLang === "en"
+          ? `peepdpi-backup-${stamp}.json`
+          : `peepdpi-yedek-${stamp}.json`;
       const a = document.createElement("a");
       a.href = url;
-      a.download = `peepdpi-yedek-${stamp}.json`;
+      a.download = fileName;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       showToast(
         "success",
-        `Ayarlar dışa aktarıldı (peepdpi-yedek-${stamp}.json).`
+        tr(
+          `Ayarlar dışa aktarıldı (${fileName}).`,
+          `Settings exported (${fileName}).`
+        )
       );
     } catch (e) {
       showToast("error", String(e));
     }
-  }, [showToast]);
+  }, [resolvedLang, showToast, tr]);
 
   const handleImportSettings = useCallback(
     async (jsonText: string) => {
@@ -933,12 +1079,18 @@ export default function App() {
           refreshProfiles(merged.selectedProfileId),
           refreshStatus(),
         ]);
-        showToast("success", "Ayar yedeği doğrulandı ve başarıyla geri yüklendi.");
+        showToast(
+          "success",
+          tr(
+            "Ayar yedeği doğrulandı ve başarıyla geri yüklendi.",
+            "Settings backup verified and restored successfully."
+          )
+        );
       } catch (e) {
         showToast("error", String(e));
       }
     },
-    [refreshProfiles, refreshStatus, showToast]
+    [refreshProfiles, refreshStatus, showToast, tr]
   );
 
   const handleResetSettings = useCallback(async () => {
@@ -950,11 +1102,17 @@ export default function App() {
         refreshProfiles(merged.selectedProfileId),
         refreshStatus(),
       ]);
-      showToast("success", "Tüm yerel ayarlar fabrika varsayılanlarına sıfırlandı.");
+      showToast(
+        "success",
+        tr(
+          "Tüm yerel ayarlar fabrika varsayılanlarına sıfırlandı.",
+          "All local settings reset to factory defaults."
+        )
+      );
     } catch (e) {
       showToast("error", String(e));
     }
-  }, [refreshProfiles, refreshStatus, showToast]);
+  }, [refreshProfiles, refreshStatus, showToast, tr]);
 
   const handleClearLogs = useCallback(async () => {
     await api.clearLogs();
@@ -969,9 +1127,9 @@ export default function App() {
   const updateAvailable =
     !status?.isStoreBuild && Boolean(updateCheck?.updateAvailable);
 
-  const resolvedLang = resolveLanguage(
-    settings.language,
-    status?.edition || (IS_GLOBAL_EDITION ? "global" : "turkey")
+  const localizedDohStatus = useMemo(
+    () => localizeDohStatus(dohStatus, resolvedLang),
+    [dohStatus, resolvedLang]
   );
 
   const activeProfileLabel = useMemo(() => {
@@ -1015,7 +1173,10 @@ export default function App() {
                 <div className="flex items-center gap-2.5 text-xs min-w-0">
                   <Sparkles className="w-4 h-4 shrink-0" />
                   <span className="font-semibold truncate">
-                    peepDPI {updateCheck.latestVersion} yayınlandı!
+                    {tr(
+                      `peepDPI ${updateCheck.latestVersion} yayınlandı!`,
+                      `peepDPI ${updateCheck.latestVersion} is available!`
+                    )}
                   </span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -1023,7 +1184,7 @@ export default function App() {
                     onClick={() => setActiveTab("changelog")}
                     className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 dark:bg-black/10 dark:hover:bg-black/20 text-[11px] font-medium cursor-pointer"
                   >
-                    Notları Gör
+                    {tr("Notları Gör", "Release Notes")}
                   </button>
                   {updateCheck.downloadUrl && updateCheck.assetName && (
                     <button
@@ -1039,13 +1200,13 @@ export default function App() {
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-zinc-200 text-black dark:bg-black dark:hover:bg-zinc-800 dark:text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
                     >
                       <Download className="w-3 h-3" />
-                      Güncelle ve Yeniden Başlat
+                      {tr("Güncelle ve Yeniden Başlat", "Update & Restart")}
                     </button>
                   )}
                   <button
                     onClick={() => setDismissedUpdateBanner(true)}
                     className="p-1 rounded-lg opacity-70 hover:opacity-100 cursor-pointer"
-                    aria-label="Kapat"
+                    aria-label={tr("Kapat", "Close")}
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -1114,7 +1275,7 @@ export default function App() {
           {activeTab === "adapter-dns" && (
             <AdapterDnsView
               adapters={adapters}
-              dohStatus={dohStatus}
+              dohStatus={localizedDohStatus}
               loading={adaptersLoading}
               isAdmin={Boolean(status?.isAdmin)}
               dnsBenchResults={dnsBenchResults}
@@ -1212,7 +1373,7 @@ export default function App() {
             status={status}
             profiles={profiles}
             adapters={adapters}
-            dohStatus={dohStatus}
+            dohStatus={localizedDohStatus}
             testing={testing}
             testResults={testResults}
             onChangeTheme={(theme) =>

@@ -17,7 +17,12 @@ import {
   Wrench,
   XCircle,
 } from "lucide-react";
-import { useI18n } from "../i18n";
+import {
+  localizeDefenderStatus,
+  localizeDiagnostics,
+  localizeRecoveryReport,
+  useI18n,
+} from "../i18n";
 import type {
   DefenderExclusionStatus,
   DiagnosticsReport,
@@ -76,7 +81,19 @@ export function DiagnosticsLogsView({
   onRunEmergencyRecovery,
   onOpenBugReport,
 }: DiagnosticsLogsViewProps) {
-  const { tr } = useI18n();
+  const { lang, tr } = useI18n();
+  const localizedDiag = useMemo(
+    () => localizeDiagnostics(diagnostics, lang),
+    [diagnostics, lang]
+  );
+  const localizedDefender = useMemo(
+    () => localizeDefenderStatus(defenderStatus, lang),
+    [defenderStatus, lang]
+  );
+  const localizedRecovery = useMemo(
+    () => localizeRecoveryReport(recoveryReport, lang),
+    [recoveryReport, lang]
+  );
   const [filterLevel, setFilterLevel] = useState<string>("all");
   const [query, setQuery] = useState("");
   const [copiedLogs, setCopiedLogs] = useState(false);
@@ -179,17 +196,18 @@ export function DiagnosticsLogsView({
       </div>
 
       {/* Kaspersky Critical Alert */}
-      {diagnostics?.kasperskyDetected && (
+      {localizedDiag?.kasperskyDetected && (
         <div className="rounded-2xl bg-zinc-950 text-white dark:bg-white dark:text-black p-4 flex items-start gap-3">
           <ShieldAlert className="w-5 h-5 shrink-0 mt-0.5" />
           <div className="text-xs leading-relaxed">
-            <h3 className="font-bold">Kaspersky Antivirüs Tespit Edildi!</h3>
+            <h3 className="font-bold">
+              {tr("Kaspersky Antivirüs Tespit Edildi!", "Kaspersky Antivirus Detected!")}
+            </h3>
             <p className="opacity-80 mt-1">
-              GoodbyeDPI Türkiye belgelerine göre Kaspersky, devre dışı
-              bırakılsa veya dışlamalara eklense dahi WinDivert paket
-              değişikliğini engelleyebilmektedir. Bağlantı çalışmazsa
-              Kaspersky&apos;yi tamamen kaldırıp Windows Defender kullanmanız
-              önerilir.
+              {tr(
+                "GoodbyeDPI belgelerine göre Kaspersky, devre dışı bırakılsa veya dışlamalara eklense dahi WinDivert paket değişikliğini engelleyebilmektedir. Bağlantı çalışmazsa Kaspersky'yi kaldırıp Windows Defender kullanmanız önerilir.",
+                "Per GoodbyeDPI documentation, Kaspersky can block WinDivert packet manipulation even when paused or excluded. If connections fail, consider uninstalling Kaspersky and using Windows Defender."
+              )}
             </p>
           </div>
         </div>
@@ -197,7 +215,7 @@ export function DiagnosticsLogsView({
 
       {/* Diagnostic Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {(diagnostics?.checks ?? []).map((chk) => (
+        {(localizedDiag?.checks ?? []).map((chk) => (
           <div
             key={chk.id}
             className={`rounded-2xl p-4 border ${
@@ -227,10 +245,10 @@ export function DiagnosticsLogsView({
                 }`}
               >
                 {chk.status === "ok"
-                  ? "Sağlıklı"
+                  ? tr("Sağlıklı", "Healthy")
                   : chk.status === "warn"
-                  ? "Uyarı"
-                  : "Sorun"}
+                  ? tr("Uyarı", "Warning")
+                  : tr("Sorun", "Issue")}
               </span>
             </div>
             <p className="text-xs font-medium text-zinc-900 dark:text-zinc-100 mt-2">
@@ -245,7 +263,7 @@ export function DiagnosticsLogsView({
                 onClick={onRelaunchAdmin}
                 className="mt-3 px-3 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black font-semibold text-[11px] cursor-pointer"
               >
-                Yönetici Olarak Yeniden Başlat
+                {tr("Yönetici Olarak Yeniden Başlat", "Restart as Administrator")}
               </button>
             )}
             {chk.actionHint === "clean_windivert" && (
@@ -253,22 +271,23 @@ export function DiagnosticsLogsView({
                 onClick={onCleanWinDivert}
                 className="mt-3 px-3 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black font-semibold text-[11px] cursor-pointer"
               >
-                Servisleri &amp; WinDivert&apos;i Temizle
+                {tr("Servisleri & WinDivert'i Temizle", "Clean Services & WinDivert")}
               </button>
             )}
-            {chk.id === "binaries" && diagnostics?.binaryDir && (
+            {chk.id === "binaries" && localizedDiag?.binaryDir && (
               <button
                 onClick={handleCopyBinaryDir}
                 className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
               >
                 {copiedDir ? (
                   <>
-                    <Check className="w-3 h-3" /> Yol Kopyalandı (Defender
-                    Dışlaması için)
+                    <Check className="w-3 h-3" />{" "}
+                    {tr("Yol Kopyalandı (Defender Dışlaması için)", "Path Copied (for Defender Exclusion)")}
                   </>
                 ) : (
                   <>
-                    <Copy className="w-3 h-3" /> Motor Klasör Yolunu Kopyala
+                    <Copy className="w-3 h-3" />{" "}
+                    {tr("Motor Klasör Yolunu Kopyala", "Copy Engine Folder Path")}
                   </>
                 )}
               </button>
@@ -284,40 +303,43 @@ export function DiagnosticsLogsView({
           <div className="space-y-2">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2">
-                {defenderStatus?.isExcluded ? (
+                {localizedDefender?.isExcluded ? (
                   <ShieldCheck className="w-4 h-4 text-zinc-950 dark:text-white shrink-0" />
                 ) : (
                   <Shield className="w-4 h-4 text-zinc-900 dark:text-white shrink-0" />
                 )}
                 <h3 className="text-xs font-semibold text-zinc-950 dark:text-white">
-                  Windows Defender Dışlama Yardımcısı
+                  {tr("Windows Defender Dışlama Yardımcısı", "Windows Defender Exclusion Helper")}
                 </h3>
               </div>
               <span
                 className={`text-[10px] font-semibold px-2 py-0.5 rounded-md shrink-0 ${
-                  defenderStatus?.isExcluded
+                  localizedDefender?.isExcluded
                     ? "bg-zinc-950 text-white dark:bg-white dark:text-black"
                     : "bg-zinc-100 text-zinc-700 border border-zinc-200 dark:bg-zinc-900 dark:text-zinc-300 dark:border-zinc-800"
                 }`}
               >
-                {!defenderStatus
-                  ? "Denetleniyor"
-                  : !defenderStatus.available
-                  ? "Kullanılamıyor"
-                  : defenderStatus.isExcluded
-                  ? "Dışlamada"
-                  : "Dışlama Yok"}
+                {!localizedDefender
+                  ? tr("Denetleniyor", "Checking")
+                  : !localizedDefender.available
+                  ? tr("Kullanılamıyor", "Unavailable")
+                  : localizedDefender.isExcluded
+                  ? tr("Dışlamada", "Excluded")
+                  : tr("Dışlama Yok", "Not Excluded")}
               </span>
             </div>
 
             <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
-              {defenderStatus?.detail ||
-                "Windows Defender dışlama durumu kontrol ediliyor..."}
+              {localizedDefender?.detail ||
+                tr(
+                  "Windows Defender dışlama durumu kontrol ediliyor...",
+                  "Checking Windows Defender exclusion status..."
+                )}
             </p>
 
-            {defenderStatus?.binaryDir && (
+            {localizedDefender?.binaryDir && (
               <div className="rounded-xl bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 px-3 py-2 font-mono text-[10px] text-zinc-700 dark:text-zinc-300 break-all">
-                {defenderStatus.binaryDir}
+                {localizedDefender.binaryDir}
               </div>
             )}
           </div>
@@ -328,19 +350,27 @@ export function DiagnosticsLogsView({
                 onClick={onRelaunchAdmin}
                 className="w-full px-3 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white text-xs font-medium cursor-pointer"
               >
-                Yönetici Yetkisi Gerekli — Yeniden Başlat
+                {tr("Yönetici Yetkisi Gerekli — Yeniden Başlat", "Admin Required — Restart Elevated")}
               </button>
-            ) : !defenderStatus?.available ? (
+            ) : !localizedDefender?.available ? (
               <div className="text-[11px] text-zinc-500">
-                Üçüncü parti antivirüs kullanıyorsanız yukarıdaki klasör yolunu
-                kendi güvenlik yazılımınızda istisnalara ekleyebilirsiniz.
+                {tr(
+                  "Üçüncü parti antivirüs kullanıyorsanız yukarıdaki klasör yolunu kendi güvenlik yazılımınızda istisnalara ekleyebilirsiniz.",
+                  "If you use a third-party antivirus, add the folder path above to its exclusion list."
+                )}
               </div>
             ) : confirmDefender ? (
               <div className="rounded-xl bg-zinc-100 dark:bg-zinc-900/90 border border-zinc-300 dark:border-zinc-700 p-3 space-y-2">
                 <p className="text-[11px] text-zinc-800 dark:text-zinc-200 leading-relaxed">
-                  {defenderStatus.isExcluded
-                    ? "peepDPI motor klasörü Windows Defender dışlama listesinden kaldırılacak. Onaylıyor musunuz?"
-                    : "Yalnızca yukarıdaki peepDPI motor klasörü Windows Defender dışlama listesine eklenecek. Onaylıyor musunuz?"}
+                  {localizedDefender.isExcluded
+                    ? tr(
+                        "peepDPI motor klasörü Windows Defender dışlama listesinden kaldırılacak. Onaylıyor musunuz?",
+                        "The peepDPI engine folder will be removed from Windows Defender exclusions. Continue?"
+                      )
+                    : tr(
+                        "Yalnızca yukarıdaki peepDPI motor klasörü Windows Defender dışlama listesine eklenecek. Onaylıyor musunuz?",
+                        "Only the peepDPI engine folder shown above will be added to Windows Defender exclusions. Continue?"
+                      )}
                 </p>
                 <div className="flex items-center gap-2">
                   <button
@@ -351,16 +381,16 @@ export function DiagnosticsLogsView({
                     {defenderBusy && (
                       <Loader2 className="w-3 h-3 animate-spin" />
                     )}
-                    {defenderStatus.isExcluded
-                      ? "Evet, Kaldır"
-                      : "Evet, Dışlama Ekle"}
+                    {localizedDefender.isExcluded
+                      ? tr("Evet, Kaldır", "Yes, Remove")
+                      : tr("Evet, Dışlama Ekle", "Yes, Add Exclusion")}
                   </button>
                   <button
                     onClick={() => setConfirmDefender(false)}
                     disabled={defenderBusy}
                     className="px-3 py-1.5 rounded-lg bg-white hover:bg-zinc-200 dark:bg-black dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 text-[11px] font-medium cursor-pointer"
                   >
-                    Vazgeç
+                    {tr("Vazgeç", "Cancel")}
                   </button>
                 </div>
               </div>
@@ -369,7 +399,7 @@ export function DiagnosticsLogsView({
                 onClick={() => setConfirmDefender(true)}
                 disabled={defenderBusy}
                 className={`w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
-                  defenderStatus.isExcluded
+                  localizedDefender.isExcluded
                     ? "bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white"
                     : "bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black"
                 }`}
@@ -379,9 +409,9 @@ export function DiagnosticsLogsView({
                 ) : (
                   <ShieldCheck className="w-3.5 h-3.5" />
                 )}
-                {defenderStatus.isExcluded
-                  ? "Defender Dışlamasını Kaldır"
-                  : "Klasörü Defender Dışlamasına Ekle"}
+                {localizedDefender.isExcluded
+                  ? tr("Defender Dışlamasını Kaldır", "Remove Defender Exclusion")
+                  : tr("Klasörü Defender Dışlamasına Ekle", "Add Folder to Defender Exclusions")}
               </button>
             )}
           </div>
@@ -394,23 +424,24 @@ export function DiagnosticsLogsView({
               <div className="flex items-center gap-2">
                 <LifeBuoy className="w-4 h-4 text-zinc-950 dark:text-white shrink-0" />
                 <h3 className="text-xs font-semibold text-zinc-950 dark:text-white">
-                  Tek Tıkla Acil Ağ Kurtarma
+                  {tr("Tek Tıkla Acil Ağ Kurtarma", "One-Click Emergency Network Recovery")}
                 </h3>
               </div>
               <span className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-700 border border-zinc-200 dark:bg-zinc-900 dark:text-zinc-300 dark:border-zinc-800 shrink-0">
-                5 Adımlı Sıfırlama
+                {tr("5 Adımlı Sıfırlama", "5-Step Reset")}
               </span>
             </div>
 
             <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
-              İnternet bağlantınız bozulduysa veya takılı kalan sürücü/DNS
-              ayarları varsa Anlık Mod, Servis, WinDivert, DoH, Adaptör DNS
-              (DHCP) ve DNS önbelleğini tek hamlede tertemiz sıfırlar.
+              {tr(
+                "İnternet bağlantınız bozulduysa veya takılı kalan sürücü/DNS ayarları varsa Anlık Mod, Servis, WinDivert, DoH, Adaptör DNS (DHCP) ve DNS önbelleğini tek hamlede tertemiz sıfırlar.",
+                "Cleanly resets Instant Mode, Windows Service, WinDivert drivers, DoH overrides, active Adapter DNS (to DHCP), and Windows DNS cache in one confirmed step."
+              )}
             </p>
 
-            {recoveryReport && (
+            {localizedRecovery && (
               <div className="rounded-xl bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 p-2.5 space-y-1.5">
-                {recoveryReport.steps.map((step) => (
+                {localizedRecovery.steps.map((step) => (
                   <div
                     key={step.id}
                     className="flex items-start gap-2 text-[11px]"
@@ -440,14 +471,15 @@ export function DiagnosticsLogsView({
                 onClick={onRelaunchAdmin}
                 className="w-full px-3 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white text-xs font-medium cursor-pointer"
               >
-                Yönetici Yetkisi Gerekli — Yeniden Başlat
+                {tr("Yönetici Yetkisi Gerekli — Yeniden Başlat", "Admin Required — Restart Elevated")}
               </button>
             ) : confirmRecovery ? (
               <div className="rounded-xl bg-zinc-950 text-white dark:bg-white dark:text-black p-3 space-y-2">
                 <p className="text-[11px] leading-relaxed opacity-90">
-                  Aktif peepDPI bağlantısı durdurulacak, WinDivert/servis
-                  temizlenecek ve tüm aktif adaptörlerin DNS ayarları Otomatik
-                  (DHCP) olarak sıfırlanacak. Devam edilsin mi?
+                  {tr(
+                    "Aktif peepDPI bağlantısı durdurulacak, WinDivert/servis temizlenecek ve tüm aktif adaptörlerin DNS ayarları Otomatik (DHCP) olarak sıfırlanacak. Devam edilsin mi?",
+                    "Active peepDPI connections will be stopped, WinDivert/services cleaned, and all active adapters reset to Automatic DNS (DHCP). Continue?"
+                  )}
                 </p>
                 <div className="flex items-center gap-2">
                   <button
@@ -458,14 +490,14 @@ export function DiagnosticsLogsView({
                     {recoveryBusy && (
                       <Loader2 className="w-3 h-3 animate-spin" />
                     )}
-                    Evet, Ağı Kurtar
+                    {tr("Evet, Ağı Kurtar", "Yes, Recover Network")}
                   </button>
                   <button
                     onClick={() => setConfirmRecovery(false)}
                     disabled={recoveryBusy}
                     className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 dark:bg-black/15 dark:hover:bg-black/25 text-[11px] font-medium cursor-pointer"
                   >
-                    Vazgeç
+                    {tr("Vazgeç", "Cancel")}
                   </button>
                 </div>
               </div>
@@ -481,8 +513,8 @@ export function DiagnosticsLogsView({
                   <LifeBuoy className="w-3.5 h-3.5" />
                 )}
                 {recoveryBusy
-                  ? "Ağ Sıfırlanıyor..."
-                  : "Acil Ağ Kurtarmayı Başlat"}
+                  ? tr("Ağ Sıfırlanıyor...", "Recovering Network...")
+                  : tr("Acil Ağ Kurtarmayı Başlat", "Start Emergency Network Recovery")}
               </button>
             )}
           </div>
@@ -496,10 +528,10 @@ export function DiagnosticsLogsView({
           <div className="flex items-center gap-2">
             <Terminal className="w-4 h-4 text-zinc-900 dark:text-white" />
             <span className="text-xs font-semibold text-zinc-950 dark:text-white">
-              Canlı Log Konsolu
+              {tr("Canlı Log Konsolu", "Live Log Console")}
             </span>
             <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400">
-              {filteredLogs.length} kayıt
+              {filteredLogs.length} {tr("kayıt", "entries")}
             </span>
           </div>
 
@@ -510,7 +542,7 @@ export function DiagnosticsLogsView({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Loglarda ara..."
+                placeholder={tr("Loglarda ara...", "Search logs...")}
                 className="bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-lg pl-8 pr-2.5 py-1 text-[11px] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-950 dark:focus:border-white w-40"
               />
             </div>
@@ -520,12 +552,12 @@ export function DiagnosticsLogsView({
               onChange={(e) => setFilterLevel(e.target.value)}
               className="bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-1 text-[11px] text-zinc-800 dark:text-zinc-200 focus:outline-none cursor-pointer"
             >
-              <option value="all">Tüm Seviyeler</option>
-              <option value="proc">Motor Çıktısı</option>
-              <option value="success">Başarılı</option>
-              <option value="info">Bilgi</option>
-              <option value="warn">Uyarı</option>
-              <option value="error">Hata</option>
+              <option value="all">{tr("Tüm Seviyeler", "All Levels")}</option>
+              <option value="proc">{tr("Motor Çıktısı", "Engine Output")}</option>
+              <option value="success">{tr("Başarılı", "Success")}</option>
+              <option value="info">{tr("Bilgi", "Info")}</option>
+              <option value="warn">{tr("Uyarı", "Warning")}</option>
+              <option value="error">{tr("Hata", "Error")}</option>
             </select>
 
             <button
@@ -534,11 +566,11 @@ export function DiagnosticsLogsView({
             >
               {copiedLogs ? (
                 <>
-                  <Check className="w-3 h-3" /> Kopyalandı
+                  <Check className="w-3 h-3" /> {tr("Kopyalandı", "Copied")}
                 </>
               ) : (
                 <>
-                  <Copy className="w-3 h-3" /> Kopyala
+                  <Copy className="w-3 h-3" /> {tr("Kopyala", "Copy")}
                 </>
               )}
             </button>
@@ -547,7 +579,7 @@ export function DiagnosticsLogsView({
               onClick={onClearLogs}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-[11px] cursor-pointer"
             >
-              <Trash2 className="w-3 h-3" /> Temizle
+              <Trash2 className="w-3 h-3" /> {tr("Temizle", "Clear")}
             </button>
           </div>
         </div>
@@ -556,7 +588,7 @@ export function DiagnosticsLogsView({
         <div className="h-64 overflow-y-auto p-3.5 font-mono text-[11px] space-y-1.5 bg-zinc-50 dark:bg-black">
           {filteredLogs.length === 0 ? (
             <div className="h-full flex items-center justify-center text-zinc-400 dark:text-zinc-600">
-              Gösterilecek log kaydı yok.
+              {tr("Gösterilecek log kaydı yok.", "No log entries to display.")}
             </div>
           ) : (
             filteredLogs.map((entry) => (

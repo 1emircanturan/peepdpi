@@ -17,7 +17,7 @@ import {
   X,
 } from "lucide-react";
 import peepLogo from "../assets/peeplogo.png";
-import { localizeProfile, useI18n } from "../i18n";
+import { localizeDetailText, localizeProfile, useI18n } from "../i18n";
 import type {
   AppSettings,
   AppStatus,
@@ -57,12 +57,16 @@ const WIZARD_TARGETS = [
   "https://pastebin.com",
 ];
 
-const THEME_CHOICES: Array<{ id: ThemeMode; label: string; icon: typeof Moon }> =
-  [
-    { id: "dark", label: "Koyu", icon: Moon },
-    { id: "light", label: "Açık", icon: Sun },
-    { id: "system", label: "Sistem", icon: Monitor },
-  ];
+const THEME_CHOICES: Array<{
+  id: ThemeMode;
+  labelTr: string;
+  labelEn: string;
+  icon: typeof Moon;
+}> = [
+  { id: "dark", labelTr: "Koyu", labelEn: "Dark", icon: Moon },
+  { id: "light", labelTr: "Açık", labelEn: "Light", icon: Sun },
+  { id: "system", labelTr: "Sistem", labelEn: "System", icon: Monitor },
+];
 
 export function OnboardingModal({
   open,
@@ -178,7 +182,7 @@ export function OnboardingModal({
             onClick={onDismiss}
             disabled={testing || finishing}
             className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-colors cursor-pointer disabled:opacity-40"
-            aria-label="Kapat"
+            aria-label={tr("Kapat", "Close")}
           >
             <X className="w-4 h-4" />
           </button>
@@ -204,12 +208,16 @@ export function OnboardingModal({
             <div className="space-y-5">
               <div>
                 <h3 className="text-base font-bold text-zinc-950 dark:text-white">
-                  Hoş geldin! Ortamını kontrol edelim
+                  {tr(
+                    "Hoş geldin! Ortamını kontrol edelim",
+                    "Welcome! Let's check your setup"
+                  )}
                 </h3>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
-                  peepDPI bir VPN değildir; internet hızınızı düşürmeden yerel
-                  paket düzeyinde DPI atlatma yapar ve arka planda hiçbir veri
-                  toplamaz.
+                  {tr(
+                    "peepDPI bir VPN değildir; internet hızınızı düşürmeden yerel paket düzeyinde DPI atlatma yapar ve arka planda hiçbir veri toplamaz.",
+                    "peepDPI is not a VPN—it performs local packet-level DPI bypass without slowing down your connection and collects zero telemetry."
+                  )}
                 </p>
               </div>
 
@@ -224,13 +232,19 @@ export function OnboardingModal({
                   <div>
                     <div className="text-xs font-semibold text-zinc-950 dark:text-white">
                       {isAdmin
-                        ? "Yönetici Yetkisi (UAC) Aktif"
-                        : "Yönetici Yetkisi Gerekli"}
+                        ? tr("Yönetici Yetkisi (UAC) Aktif", "Administrator Privileges Active")
+                        : tr("Yönetici Yetkisi Gerekli", "Administrator Privileges Required")}
                     </div>
                     <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
                       {isAdmin
-                        ? "WinDivert sürücüsü, profil testi ve şifreli DNS için tüm izinler hazır."
-                        : "Otomatik profil testi ve bağlantı başlatma için Yönetici izni gereklidir."}
+                        ? tr(
+                            "WinDivert sürücüsü, profil testi ve şifreli DNS için tüm izinler hazır.",
+                            "All permissions are ready for WinDivert, profile benchmarking, and encrypted DNS."
+                          )
+                        : tr(
+                            "Otomatik profil testi ve bağlantı başlatma için Yönetici izni gereklidir.",
+                            "Administrator elevation is required for profile benchmarking and starting connections."
+                          )}
                     </p>
                   </div>
                 </div>
@@ -239,7 +253,7 @@ export function OnboardingModal({
                     onClick={onRelaunchAdmin}
                     className="px-3 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-[11px] font-semibold cursor-pointer shrink-0"
                   >
-                    Yönetici Başlat
+                    {tr("Yönetici Başlat", "Run as Admin")}
                   </button>
                 )}
               </div>
@@ -247,7 +261,7 @@ export function OnboardingModal({
               {/* Theme Picker */}
               <div className="space-y-2">
                 <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                  Görünüm Teması
+                  {tr("Görünüm Teması", "Appearance Theme")}
                 </div>
                 <div className="grid grid-cols-3 gap-2.5">
                   {THEME_CHOICES.map((opt) => {
@@ -266,7 +280,7 @@ export function OnboardingModal({
                       >
                         <Icon className="w-4 h-4" />
                         <span className="text-xs font-semibold">
-                          {opt.label}
+                          {tr(opt.labelTr, opt.labelEn)}
                         </span>
                       </button>
                     );
@@ -280,12 +294,13 @@ export function OnboardingModal({
             <div className="space-y-4">
               <div>
                 <h3 className="text-base font-bold text-zinc-950 dark:text-white">
-                  ISS&apos;ne En Uygun Profili Seç
+                  {tr("İSS'ne En Uygun Profili Seç", "Choose the Best Profile for Your ISP")}
                 </h3>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
-                  İstersen tek tıkla <strong>Discord, Roblox ve Pastebin</strong>{" "}
-                  üzerinden otomatik test yapıp en hızlı profili bul, istersen
-                  aşağıdan kendin seç.
+                  {tr(
+                    "İstersen tek tıkla Discord, Roblox ve Pastebin üzerinden otomatik test yapıp en hızlı profili bul, istersen aşağıdan kendin seç.",
+                    "Run a one-click benchmark across Discord, Roblox, and Pastebin to find the fastest profile, or choose one manually below."
+                  )}
                 </p>
               </div>
 
@@ -295,7 +310,7 @@ export function OnboardingModal({
                   <div className="flex items-center gap-2">
                     <FlaskConical className="w-4 h-4 text-zinc-950 dark:text-white" />
                     <span className="text-xs font-semibold text-zinc-950 dark:text-white">
-                      Akıllı Otomatik Profil Testi
+                      {tr("Akıllı Otomatik Profil Testi", "Smart Auto Profile Benchmark")}
                     </span>
                   </div>
                   {testing ? (
@@ -304,7 +319,7 @@ export function OnboardingModal({
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-200 dark:bg-zinc-800 text-zinc-950 dark:text-white text-[11px] font-semibold cursor-pointer"
                     >
                       <Square className="w-3 h-3 fill-current" />
-                      Durdur
+                      {tr("Durdur", "Stop")}
                     </button>
                   ) : (
                     <button
@@ -313,7 +328,7 @@ export function OnboardingModal({
                       className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-[11px] font-semibold cursor-pointer disabled:opacity-40"
                     >
                       <FlaskConical className="w-3 h-3" />
-                      En İyi Profili Bul
+                      {tr("En İyi Profili Bul", "Find Best Profile")}
                     </button>
                   )}
                 </div>
@@ -323,8 +338,8 @@ export function OnboardingModal({
                     <div className="flex items-center justify-between text-[11px] text-zinc-500">
                       <span>
                         {testing
-                          ? "Profiller sırayla test ediliyor..."
-                          : "Test tamamlandı"}
+                          ? tr("Profiller sırayla test ediliyor...", "Testing profiles sequentially...")
+                          : tr("Test tamamlandı", "Benchmark completed")}
                       </span>
                       <span className="font-mono">
                         {completedCount} / {testResults.length}
@@ -350,10 +365,12 @@ export function OnboardingModal({
                       <Trophy className="w-4 h-4 shrink-0" />
                       <div className="min-w-0">
                         <div className="text-xs font-bold truncate">
-                          Önerilen: {bestResult.profileName}
+                          {tr("Önerilen:", "Recommended:")}{" "}
+                          {localizedProfiles.find((p) => p.id === bestResult.profileId)?.name ??
+                            bestResult.profileName}
                         </div>
                         <div className="text-[11px] opacity-80 truncate">
-                          {bestResult.detail}
+                          {localizeDetailText(bestResult.detail, lang)}
                         </div>
                       </div>
                     </div>
@@ -363,8 +380,8 @@ export function OnboardingModal({
                       className="px-2.5 py-1 rounded-lg bg-white text-black dark:bg-black dark:text-white text-[11px] font-semibold cursor-pointer shrink-0"
                     >
                       {chosenProfileId === bestResult.profileId
-                        ? "Seçildi ✓"
-                        : "Seç"}
+                        ? tr("Seçildi ✓", "Selected ✓")
+                        : tr("Seç", "Select")}
                     </button>
                   </div>
                 )}
@@ -424,11 +441,13 @@ export function OnboardingModal({
             <div className="space-y-4">
               <div>
                 <h3 className="text-base font-bold text-zinc-950 dark:text-white">
-                  Son Tercihler ve Bağlantı
+                  {tr("Son Tercihler ve Bağlantı", "Final Preferences & Connect")}
                 </h3>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                  Bu ayarları daha sonra Ayarlar ve Adaptör DNS sayfalarından
-                  dilediğin zaman değiştirebilirsin.
+                  {tr(
+                    "Bu ayarları daha sonra Ayarlar ve Adaptör DNS sayfalarından dilediğin zaman değiştirebilirsin.",
+                    "You can change any of these options later under Settings or Adapter DNS."
+                  )}
                 </p>
               </div>
 
@@ -437,10 +456,16 @@ export function OnboardingModal({
                 <label className="p-3.5 flex items-center justify-between gap-3 cursor-pointer">
                   <div>
                     <div className="text-xs font-semibold text-zinc-950 dark:text-white">
-                      Windows Başlangıcında Otomatik Başlat (UAC&apos;siz)
+                      {tr(
+                        "Windows Başlangıcında Otomatik Başlat (UAC'siz)",
+                        "Start Automatically With Windows (UAC-Free)"
+                      )}
                     </div>
                     <div className="text-[11px] text-zinc-500 mt-0.5">
-                      PC açıldığında sistem tepsisinde sessizce başlar.
+                      {tr(
+                        "PC açıldığında sistem tepsisinde sessizce başlar.",
+                        "Starts silently in the system tray when Windows boots."
+                      )}
                     </div>
                   </div>
                   <input
@@ -455,10 +480,16 @@ export function OnboardingModal({
                 <label className="p-3.5 flex items-center justify-between gap-3 cursor-pointer">
                   <div>
                     <div className="text-xs font-semibold text-zinc-950 dark:text-white">
-                      Uygulama Açılınca Otomatik Bağlan
+                      {tr(
+                        "Uygulama Açılınca Otomatik Bağlan",
+                        "Auto-Connect on Launch"
+                      )}
                     </div>
                     <div className="text-[11px] text-zinc-500 mt-0.5">
-                      peepDPI açıldığında seçili profili anında devreye alır.
+                      {tr(
+                        "peepDPI açıldığında seçili profili anında devreye alır.",
+                        "Automatically activates your selected profile when peepDPI opens."
+                      )}
                     </div>
                   </div>
                   <input
@@ -476,16 +507,21 @@ export function OnboardingModal({
                   <div className="flex items-center gap-2">
                     <Lock className="w-3.5 h-3.5 text-zinc-950 dark:text-white" />
                     <span className="text-xs font-semibold text-zinc-950 dark:text-white">
-                      İsteğe Bağlı: Windows 11 Şifreli DNS (DoH)
+                      {tr(
+                        "İsteğe Bağlı: Windows 11 Şifreli DNS (DoH)",
+                        "Optional: Windows 11 Encrypted DNS (DoH)"
+                      )}
                     </span>
                   </div>
                   <p className="text-[11px] text-zinc-500">
-                    Aktif adaptör (<strong>{primaryAdapter.name}</strong>) için
-                    şifreli DNS etkinleştirmek ister misiniz?
+                    {tr(
+                      `Aktif adaptör (${primaryAdapter.name}) için şifreli DNS etkinleştirmek ister misiniz?`,
+                      `Would you like to enable native DoH encryption on ${primaryAdapter.name}?`
+                    )}
                   </p>
                   <div className="grid grid-cols-3 gap-2">
                     {[
-                      { id: null, label: "Değiştirme" },
+                      { id: null, label: tr("Değiştirme", "Keep Current") },
                       { id: "cloudflare", label: "Cloudflare 1.1.1.1" },
                       { id: "google", label: "Google 8.8.8.8" },
                     ].map((opt) => (
@@ -520,7 +556,7 @@ export function OnboardingModal({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-zinc-100 dark:bg-[#0f0f11] dark:hover:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 text-xs font-medium cursor-pointer disabled:opacity-40"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              Geri
+              {tr("Geri", "Back")}
             </button>
           ) : (
             <button
@@ -528,7 +564,7 @@ export function OnboardingModal({
               onClick={onDismiss}
               className="text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 cursor-pointer"
             >
-              Şimdilik Geç
+              {tr("Şimdilik Geç", "Skip for Now")}
             </button>
           )}
 
@@ -544,7 +580,7 @@ export function OnboardingModal({
               disabled={testing}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-semibold cursor-pointer disabled:opacity-40"
             >
-              Devam Et
+              {tr("Devam Et", "Continue")}
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           ) : (
@@ -555,7 +591,7 @@ export function OnboardingModal({
                 disabled={finishing}
                 className="px-3.5 py-2 rounded-xl bg-white hover:bg-zinc-100 dark:bg-[#0f0f11] dark:hover:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 text-xs font-medium cursor-pointer disabled:opacity-40"
               >
-                Bağlanmadan Bitir
+                {tr("Bağlanmadan Bitir", "Finish Without Connecting")}
               </button>
               <button
                 type="button"
@@ -568,7 +604,7 @@ export function OnboardingModal({
                 ) : (
                   <Power className="w-3.5 h-3.5" />
                 )}
-                Tamamla ve Bağlan
+                {tr("Tamamla ve Bağlan", "Finish & Connect")}
               </button>
             </div>
           )}

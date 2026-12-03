@@ -58,11 +58,11 @@ interface ParsedReleaseContent {
   totalBullets: number;
 }
 
-function formatDate(iso: string): string {
+function formatDate(iso: string, lang: "tr" | "en" = "tr"): string {
   if (!iso) return "";
   try {
     const d = new Date(iso);
-    return new Intl.DateTimeFormat("tr-TR", {
+    return new Intl.DateTimeFormat(lang === "en" ? "en-US" : "tr-TR", {
       day: "numeric",
       month: "long",
       year: "numeric",
@@ -209,7 +209,7 @@ export function ChangelogView({
   onInstallUpdate,
   onOpenExternal,
 }: ChangelogViewProps) {
-  const { tr } = useI18n();
+  const { lang, tr } = useI18n();
   const displayList = releases.length > 0 ? releases : FALLBACK_RELEASES;
   const usingFallback = releases.length === 0 && Boolean(releasesError);
 
@@ -349,8 +349,14 @@ export function ChangelogView({
               <div className="min-w-0">
                 <div className="text-xs font-bold">
                   {updateCheck.updateAvailable
-                    ? `Yeni sürüm mevcut: ${updateCheck.latestVersion}`
-                    : `peepDPI güncel (${updateCheck.currentVersion})`}
+                    ? tr(
+                        `Yeni sürüm mevcut: ${updateCheck.latestVersion}`,
+                        `New release available: ${updateCheck.latestVersion}`
+                      )
+                    : tr(
+                        `peepDPI güncel (${updateCheck.currentVersion})`,
+                        `peepDPI is up to date (${updateCheck.currentVersion})`
+                      )}
                 </div>
                 <p
                   className={`text-[11px] mt-0.5 truncate ${
@@ -368,7 +374,10 @@ export function ChangelogView({
                           ? ` · ${formatBytes(updateCheck.assetSize)}`
                           : ""
                       }`
-                    : `Son doğrulanan GitHub sürümü: ${updateCheck.latestVersion}`}
+                    : tr(
+                        `Son doğrulanan GitHub sürümü: ${updateCheck.latestVersion}`,
+                        `Latest verified GitHub release: ${updateCheck.latestVersion}`
+                      )}
                 </p>
               </div>
             </div>
@@ -399,8 +408,8 @@ export function ChangelogView({
                       <Download className="w-3.5 h-3.5" />
                     )}
                     {downloadingUpdate
-                      ? "Güncelleniyor..."
-                      : "Güncelle ve Yeniden Başlat"}
+                      ? tr("Güncelleniyor...", "Updating...")
+                      : tr("Güncelle ve Yeniden Başlat", "Update & Restart")}
                   </button>
                 ) : (
                   <button
@@ -408,7 +417,7 @@ export function ChangelogView({
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white hover:bg-zinc-200 text-black dark:bg-black dark:hover:bg-zinc-800 dark:text-white text-xs font-semibold transition-colors cursor-pointer"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
-                    GitHub&apos;dan İndir
+                    {tr("GitHub'dan İndir", "Download on GitHub")}
                   </button>
                 )}
               </div>
@@ -448,15 +457,17 @@ export function ChangelogView({
           <div className="flex items-center gap-2.5 text-zinc-600 dark:text-zinc-400">
             <WifiOff className="w-4 h-4 shrink-0" />
             <span>
-              GitHub Releases&apos;a ulaşılamadı ({releasesError}). Yerleşik
-              sürüm özeti gösteriliyor.
+              {tr(
+                `GitHub Releases'a ulaşılamadı (${releasesError}). Yerleşik sürüm özeti gösteriliyor.`,
+                `Could not reach GitHub Releases (${releasesError}). Showing built-in release summary.`
+              )}
             </span>
           </div>
           <button
             onClick={onRefreshReleases}
             className="text-xs font-semibold text-zinc-950 dark:text-white hover:underline shrink-0 cursor-pointer"
           >
-            Tekrar Dene
+            {tr("Tekrar Dene", "Retry")}
           </button>
         </div>
       )}
@@ -465,7 +476,10 @@ export function ChangelogView({
       {releasesLoading && releases.length === 0 ? (
         <div className="rounded-2xl bg-white dark:bg-[#0f0f11] border border-zinc-200 dark:border-zinc-800 p-10 flex items-center justify-center gap-2.5 text-xs text-zinc-500">
           <Loader2 className="w-4 h-4 animate-spin text-zinc-900 dark:text-white" />
-          GitHub Releases üzerinden sürüm notları yükleniyor...
+          {tr(
+            "GitHub Releases üzerinden sürüm notları yükleniyor...",
+            "Loading release notes from GitHub Releases..."
+          )}
         </div>
       ) : (
         <div className="space-y-3">
@@ -516,17 +530,17 @@ export function ChangelogView({
                       </span>
                       {isLatest && (
                         <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200">
-                          En Güncel
+                          {tr("En Güncel", "Latest")}
                         </span>
                       )}
                       {isCurrent && (
                         <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300">
-                          Yüklü
+                          {tr("Yüklü", "Installed")}
                         </span>
                       )}
                       {parsed.totalBullets > 0 && (
                         <span className="text-[10px] text-zinc-500 font-mono">
-                          {parsed.totalBullets} değişiklik
+                          {parsed.totalBullets} {tr("değişiklik", "changes")}
                         </span>
                       )}
                     </div>
@@ -539,7 +553,7 @@ export function ChangelogView({
                     {release.publishedAt && (
                       <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
                         <Calendar className="w-3.5 h-3.5" />
-                        {formatDate(release.publishedAt)}
+                        {formatDate(release.publishedAt, lang)}
                       </span>
                     )}
                     <div className="w-7 h-7 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-400">
@@ -557,7 +571,10 @@ export function ChangelogView({
                   <div className="px-5 pb-5 pt-3 border-t border-zinc-100 dark:border-zinc-800/80 space-y-4">
                     {parsed.sections.length === 0 ? (
                       <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                        Bu sürüm için özet not bulunmuyor.
+                        {tr(
+                          "Bu sürüm için özet not bulunmuyor.",
+                          "No release notes summary available for this version."
+                        )}
                       </p>
                     ) : (
                       <div className="space-y-3">
@@ -600,7 +617,7 @@ export function ChangelogView({
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
                           >
                             <Download className="w-3 h-3" />
-                            Kur ve Yeniden Başlat ({formatBytes(setupAsset.size)})
+                            {tr("Kur ve Yeniden Başlat", "Install & Restart")} ({formatBytes(setupAsset.size)})
                           </button>
                         )}
                         {!isStoreBuild && setupAsset && isCurrent && (
@@ -611,7 +628,7 @@ export function ChangelogView({
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 text-[11px] font-medium cursor-pointer"
                           >
                             <Download className="w-3 h-3" />
-                            Kurulum (.exe · {formatBytes(setupAsset.size)})
+                            {tr("Kurulum", "Installer")} (.exe · {formatBytes(setupAsset.size)})
                           </button>
                         )}
                         {!isStoreBuild && portableAsset && (
@@ -621,7 +638,7 @@ export function ChangelogView({
                             }
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 text-[11px] font-medium cursor-pointer"
                           >
-                            Taşınabilir (.zip · {formatBytes(portableAsset.size)})
+                            {tr("Taşınabilir", "Portable")} (.zip · {formatBytes(portableAsset.size)})
                           </button>
                         )}
                         {checksumAsset && (
@@ -643,7 +660,9 @@ export function ChangelogView({
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 text-[11px] font-medium cursor-pointer"
                           >
                             <ShieldCheck className="w-3 h-3" />
-                            {showSha ? "SHA-256 Gizle" : "SHA-256 Özetleri"}
+                            {showSha
+                              ? tr("SHA-256 Gizle", "Hide SHA-256")
+                              : tr("SHA-256 Özetleri", "SHA-256 Hashes")}
                           </button>
                         )}
                       </div>
@@ -680,11 +699,11 @@ export function ChangelogView({
                             >
                               {copiedHash === entry.hash ? (
                                 <>
-                                  <Check className="w-3 h-3" /> Kopyalandı
+                                  <Check className="w-3 h-3" /> {tr("Kopyalandı", "Copied")}
                                 </>
                               ) : (
                                 <>
-                                  <Copy className="w-3 h-3" /> Kopyala
+                                  <Copy className="w-3 h-3" /> {tr("Kopyala", "Copy")}
                                 </>
                               )}
                             </button>
@@ -704,13 +723,16 @@ export function ChangelogView({
       <div className="flex items-center justify-between text-[11px] text-zinc-500 pt-1">
         <span className="inline-flex items-center gap-1.5">
           <History className="w-3.5 h-3.5" />
-          Kaynak: GitHub Releases ({GITHUB_REPO_SLUG})
+          {tr("Kaynak:", "Source:")} GitHub Releases ({GITHUB_REPO_SLUG})
         </span>
         <button
           onClick={() => onOpenExternal(GITHUB_RELEASES_URL)}
           className="hover:text-zinc-900 dark:hover:text-zinc-200 cursor-pointer"
         >
-          Toplam {displayList.length} sürüm · GitHub&apos;da aç →
+          {tr(
+            `Toplam ${displayList.length} sürüm · GitHub'da aç →`,
+            `Total ${displayList.length} releases · Open on GitHub →`
+          )}
         </button>
       </div>
     </div>
